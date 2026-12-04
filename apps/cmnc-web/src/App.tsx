@@ -85,6 +85,10 @@ export function App() {
     const [principal, setPrincipal] = useState<CurrentPrincipal | null>(null);
     const [displaySettings, setDisplaySettings] = useDisplaySettings(principal);
     const workstationPrincipal = isWorkstation(principal);
+    const principalId = principal?.user_id ?? principal?.id ?? principal?.username ?? principal?.login;
+    const classroomTabKey = principalId === undefined
+        ? null
+        : `cmnc-classroom-tab:${workstationPrincipal ? "workstation" : "user"}:${principalId}`;
     const userCanOpenSettings = !workstationPrincipal && (principal?.role === "admin" || principal?.role === "superadmin");
     const showInactiveClassrooms = userCanOpenSettings && displaySettings.showInactiveClassrooms;
     const [authChecked, setAuthChecked] = useState(false);
@@ -201,8 +205,22 @@ export function App() {
                     return;
                 }
 
+                let savedClassroomId: string | null = null;
+                if (classroomTabKey !== null) {
+                    try {
+                        savedClassroomId = localStorage.getItem(classroomTabKey);
+                    } catch {
+                        // The classroom tabs also work without browser storage.
+                    }
+                }
+
+                const activeClassrooms = data.filter(classroom => classroom.is_active);
                 setClassrooms(data);
-                setSelectedClassroomId(previous => data.some(classroom => classroom.id === previous && classroom.is_active) ? previous : data.find(classroom => classroom.is_active)?.id ?? null);
+                setSelectedClassroomId(previous => {
+                    if (activeClassrooms.some(classroom => classroom.id === previous)) return previous;
+                    const savedClassroom = activeClassrooms.find(classroom => String(classroom.id) === savedClassroomId);
+                    return savedClassroom?.id ?? activeClassrooms[0]?.id ?? null;
+                });
             } catch (err) {
                 if (!cancelled) {
                     setError(extractErrorDetail(err));
@@ -219,7 +237,17 @@ export function App() {
         return () => {
             cancelled = true;
         };
-    }, [principal, showInactiveClassrooms]);
+    }, [principal, showInactiveClassrooms, classroomTabKey]);
+
+    useEffect(() => {
+        if (classroomTabKey === null || selectedClassroomId === null) return;
+
+        try {
+            localStorage.setItem(classroomTabKey, String(selectedClassroomId));
+        } catch {
+            // Keep the selection in memory if browser storage is unavailable.
+        }
+    }, [classroomTabKey, selectedClassroomId]);
 
     useEffect(() => {
         if (principal === null || !canManageClassrooms(principal)) {
