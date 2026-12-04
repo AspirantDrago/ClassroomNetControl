@@ -1,15 +1,10 @@
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-    clearAccessToken,
-    extractErrorDetail,
-    getAccessToken,
-} from "../../api";
+import { extractErrorDetail, fetchAuthenticated } from "../../api";
 import { REFRESH_INTERVALS } from "../../config/refreshIntervals";
 import { formatUsername } from "../../utils/usernames";
 import "./ClassroomStatisticsModal.css";
 
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 const TICK_COUNT = 7;
 
 
@@ -532,24 +527,13 @@ async function requestStatistics(
     rangeMinutes: StatisticsRangeMinutes,
     signal: AbortSignal,
 ): Promise<ClassroomStatisticsResponse> {
-    const token = getAccessToken();
     const searchParams = new URLSearchParams({
         range_minutes: rangeMinutes.toString(),
     });
-    const response = await fetch(
-        `${API_BASE_URL}/api/classrooms/${classroomId}/statistics?${searchParams.toString()}`,
-        {
-            signal,
-            headers: {
-                "Content-Type": "application/json",
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-        },
+    const response = await fetchAuthenticated(
+        `/api/classrooms/${classroomId}/statistics?${searchParams}`,
+        { signal },
     );
-
-    if (response.status === 401) {
-        clearAccessToken();
-    }
 
     if (!response.ok) {
         const text = await response.text();

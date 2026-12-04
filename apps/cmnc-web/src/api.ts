@@ -1,5 +1,6 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 const ACCESS_TOKEN_STORAGE_KEY = "cmnc_access_token";
+const AUTHENTICATION_REQUIRED_EVENT = "cmnc:authentication-required";
 
 export type Classroom = {
     id: number;
@@ -189,21 +190,30 @@ export function clearAccessToken(): void {
     window.localStorage.removeItem("token");
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export function onAuthenticationRequired(listener: () => void): () => void {
+    window.addEventListener(AUTHENTICATION_REQUIRED_EVENT, listener);
+    return () => window.removeEventListener(AUTHENTICATION_REQUIRED_EVENT, listener);
+}
+
+export async function fetchAuthenticated(path: string, init?: RequestInit): Promise<Response> {
     const token = getAccessToken();
-
-    const response = await fetch(`${API_BASE_URL}${path}`, {
-        ...init,
-        headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            ...(init?.headers ?? {}),
-        },
-    });
-
-    if (response.status === 401) {
-        clearAccessToken();
+    const headers = new Headers(init?.headers);
+    if (token && !headers.has("Authorization")) {
+        headers.set("Authorization", `Bearer ${token}`);
     }
+
+    const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+    if (response.status === 401 && token === getAccessToken()) {
+        clearAccessToken();
+        window.dispatchEvent(new Event(AUTHENTICATION_REQUIRED_EVENT));
+    }
+    return response;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    const response = await fetchAuthenticated(path, { ...init, headers });
 
     if (!response.ok) {
         const message = await readErrorMessage(response);
@@ -929,18 +939,7 @@ export type MaintenanceDatabaseRestoreResponse = {
 };
 
 export async function downloadMaintenanceDatabaseBackup(): Promise<{ blob: Blob; filename: string | null }> {
-    const token = getAccessToken();
-
-    const response = await fetch(`${API_BASE_URL}/api/admin/maintenance/backups/database`, {
-        method: "GET",
-        headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-    });
-
-    if (response.status === 401) {
-        clearAccessToken();
-    }
+    const response = await fetchAuthenticated("/api/admin/maintenance/backups/database");
 
     if (!response.ok) {
         const message = await readErrorMessage(response);
@@ -956,21 +955,13 @@ export async function downloadMaintenanceDatabaseBackup(): Promise<{ blob: Blob;
 export async function uploadMaintenanceDatabaseBackup(
     file: File,
 ): Promise<MaintenanceDatabaseRestoreResponse> {
-    const token = getAccessToken();
     const body = new FormData();
     body.append("file", file);
 
-    const response = await fetch(`${API_BASE_URL}/api/admin/maintenance/backups/database`, {
+    const response = await fetchAuthenticated("/api/admin/maintenance/backups/database", {
         method: "POST",
-        headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
         body,
     });
-
-    if (response.status === 401) {
-        clearAccessToken();
-    }
 
     if (!response.ok) {
         const message = await readErrorMessage(response);
@@ -1030,21 +1021,19 @@ export function refreshVeyonScreen(deviceId: number, signal?: AbortSignal): Prom
 }
 
 export async function getVeyonFrame(deviceId: number, signal: AbortSignal, width?: number, quality?: number): Promise<Blob> {
-    const token = getAccessToken();
     const params = new URLSearchParams();
     if (width !== undefined) params.set("width", String(width));
     if (quality !== undefined) params.set("quality", String(quality));
-    const response = await fetch(`${API_BASE_URL}/api/devices/${deviceId}/veyon/frame${params.size ? `?${params}` : ""}`, {
-        signal, cache: "no-store", headers: token ? {Authorization: `Bearer ${token}`} : {},
+    const response = await fetchAuthenticated(`/api/devices/${deviceId}/veyon/frame${params.size ? `?${params}` : ""}`, {
+        signal, cache: "no-store",
     });
     if (!response.ok) throw new Error(await readErrorMessage(response));
     if (!response.headers.get("content-type")?.startsWith("image/")) throw new Error("Сервис не вернул изображение экрана");
     return response.blob();
 }
 export async function getVeyonSnapshot(deviceId: number, signal: AbortSignal): Promise<Blob> {
-    const token = getAccessToken();
-    const response = await fetch(`${API_BASE_URL}/api/devices/${deviceId}/veyon/snapshot`, {
-        signal, cache: "no-store", headers: token ? {Authorization: `Bearer ${token}`} : {},
+    const response = await fetchAuthenticated(`/api/devices/${deviceId}/veyon/snapshot`, {
+        signal, cache: "no-store",
     });
     if (!response.ok) throw new Error(await readErrorMessage(response));
     if (response.headers.get("content-type")?.split(";", 1)[0].toLowerCase() !== "image/png") throw new Error("Сервис не вернул снимок PNG");

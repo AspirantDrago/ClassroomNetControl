@@ -1,7 +1,7 @@
 import { SettingsPage } from "./pages/SettingsPage/SettingsPage";
 import { useDisplaySettings } from "./config/displaySettings";
 import { useNotify, bulkNotification } from "./components/Notifications/notificationContext";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
     allowClassroomWan,
     allowDeviceWan,
@@ -33,6 +33,7 @@ import {
     getBuildInfo,
     getCurrentPrincipal,
     login,
+    onAuthenticationRequired,
     pinObservedDevice,
     unpinDevice,
     updateClassroom,
@@ -129,6 +130,24 @@ export function App() {
     const [classroomForm, setClassroomForm] = useState<ClassroomFormState | null>(null);
     const [busyClassroomForm, setBusyClassroomForm] = useState(false);
 
+    const resetSession = useCallback(() => {
+        setPrincipal(null);
+        setClassrooms([]);
+        setRouters([]);
+        setSelectedClassroomId(null);
+        setDashboard(null);
+        setError(null);
+        setBusyClassroomWanAction(null);
+        setBusyDeleteObservedDeviceId(null);
+        setBusyCleanupStaleObservedDevices(false);
+        setBusyCleanupAllObservedDevices(false);
+        setDeviceForm(null);
+        setClassroomForm(null);
+        setCurrentPage("dashboard");
+    }, []);
+
+    useEffect(() => onAuthenticationRequired(resetSession), [resetSession]);
+
     useEffect(() => {
         let cancelled = false;
 
@@ -140,9 +159,8 @@ export function App() {
                     setPrincipal(currentPrincipal);
                 }
             } catch {
-                clearAccessToken();
-
                 if (!cancelled) {
+                    clearAccessToken();
                     setPrincipal(null);
                 }
             } finally {
@@ -412,19 +430,7 @@ export function App() {
     function handleLogout() {
         if (workstationPrincipal) return;
         clearAccessToken();
-        setPrincipal(null);
-        setClassrooms([]);
-        setRouters([]);
-        setSelectedClassroomId(null);
-        setDashboard(null);
-        setError(null);
-        setBusyClassroomWanAction(null);
-        setBusyDeleteObservedDeviceId(null);
-        setBusyCleanupStaleObservedDevices(false);
-        setBusyCleanupAllObservedDevices(false);
-        setDeviceForm(null);
-        setClassroomForm(null);
-        setCurrentPage("dashboard");
+        resetSession();
     }
 
     function getDefaultClassroomRouterId(): number {
@@ -1029,7 +1035,10 @@ export function App() {
 
             <main className="content">
                 {currentPage === "account" && !workstationPrincipal ? (
-                    <AccountPage principal={principal} onPrincipalChanged={setPrincipal} />
+                    <AccountPage
+                        principal={principal}
+                        onPrincipalChanged={updated => setPrincipal(current => current === principal ? updated : current)}
+                    />
                 ) : currentPage === "settings" && userCanOpenSettings ? (
                     <SettingsPage settings={displaySettings} onChange={setDisplaySettings} />
                 ) : currentPage === "access" && userCanOpenAccessAdmin ? (
