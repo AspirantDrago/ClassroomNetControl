@@ -73,6 +73,7 @@ logging.getLogger("uvicorn.access").addFilter(HealthCheckAccessFilter())
 
 
 app = FastAPI(
+    telemetry={"logs": False},
     title="cmnc-auth-service",
     lifespan=lifespan,
 )

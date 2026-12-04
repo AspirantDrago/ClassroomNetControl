@@ -1,6 +1,6 @@
 FROM python:3.15.2-slim
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /uvx /bin/
 
 WORKDIR /app
 
@@ -10,12 +10,12 @@ ENV UV_COMPILE_BYTECODE=1
 ENV UV_LINK_MODE=copy
 ENV PATH="/app/.venv/bin:$PATH"
 
-COPY pyproject.toml uv.lock* ./
+COPY pyproject.toml uv.lock ./
 
 COPY libs/cmnc-contracts ./libs/cmnc-contracts
 COPY services/cmnc-api-gateway ./services/cmnc-api-gateway
 
-RUN uv sync --package cmnc-api-gateway --no-dev
+RUN uv sync --frozen --package cmnc-api-gateway --no-dev
 
 EXPOSE 8000
 

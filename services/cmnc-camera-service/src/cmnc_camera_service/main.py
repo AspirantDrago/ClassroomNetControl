@@ -98,7 +98,7 @@ class HealthCheckAccessFilter(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(HealthCheckAccessFilter())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(title=settings.service_name, lifespan=lifespan, telemetry={"logs": False})
 
 
 @app.get("/health", response_model=HealthResponse)

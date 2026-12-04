@@ -1,19 +1,20 @@
 FROM python:3.15.2-slim
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /uvx /bin/
 
-WORKDIR /app/services/cmnc-maintenance-service
+WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV UV_COMPILE_BYTECODE=1
 ENV UV_LINK_MODE=copy
-ENV PATH="/app/services/cmnc-maintenance-service/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH"
 
-COPY services/cmnc-maintenance-service/pyproject.toml ./pyproject.toml
-COPY services/cmnc-maintenance-service/src ./src
+COPY pyproject.toml uv.lock ./
+COPY libs/cmnc-contracts ./libs/cmnc-contracts
+COPY services/cmnc-maintenance-service ./services/cmnc-maintenance-service
 
-RUN uv sync --no-dev
+RUN uv sync --frozen --package cmnc-maintenance-service --no-dev
 
 EXPOSE 8004
 

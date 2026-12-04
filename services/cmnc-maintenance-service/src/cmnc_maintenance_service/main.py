@@ -37,7 +37,7 @@ class HealthCheckAccessFilter(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(HealthCheckAccessFilter())
 
 
-app = FastAPI(title=settings.service_name)
+app = FastAPI(title=settings.service_name, telemetry={"logs": False})
 
 
 docker_client = DockerClient(

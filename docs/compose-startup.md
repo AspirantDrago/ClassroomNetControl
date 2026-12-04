@@ -75,6 +75,20 @@ docker compose -f infra/docker-compose.yml --env-file .env up -d --no-build
 Compose пересоздаст контейнеры с изменившейся конфигурацией. Запуск без `--force-recreate`
 не требует пересоздания контейнеров с неизменившейся конфигурацией.
 
+## Обновление зависимостей
+
+Python-образы устанавливают пакеты из общего `uv.lock`. После изменения
+`pyproject.toml` обновите lock-файл командой `uv lock --upgrade`.
+FastAPI 0.165.1 вызывает OpenTelemetry по старой сигнатуре `get_logger()`.
+Встроенный экспорт логов FastAPI отключён для совместимости с OpenTelemetry 1.46.
+Обычные логи контейнеров по-прежнему доступны через `docker compose logs`.
+
+По умолчанию используется PostgreSQL 18.7 для совместимости с существующим
+томом PostgreSQL 18. Для новой установки можно выбрать PostgreSQL 19 через
+`CMNC_POSTGRES_IMAGE=postgres:19.0-alpine3.24`. При переходе существующей базы
+сначала сделайте резервную копию и перенесите данные в том PostgreSQL 19.
+[Документация PostgreSQL по обновлению кластера](https://www.postgresql.org/docs/19/upgrading.html).
+
 ## Проверка конфигурации
 
 ```bash

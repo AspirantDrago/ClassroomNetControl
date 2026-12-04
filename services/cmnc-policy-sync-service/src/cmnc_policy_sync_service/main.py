@@ -63,7 +63,7 @@ class HealthCheckAccessFilter(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(HealthCheckAccessFilter())
 
 
-app = FastAPI(title=settings.service_name)
+app = FastAPI(title=settings.service_name, telemetry={"logs": False})
 
 SERVICE_NAME: Final[str] = "policy_sync"
 _shutdown_event: Final[asyncio.Event] = asyncio.Event()

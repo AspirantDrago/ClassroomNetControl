@@ -363,7 +363,7 @@ async def lifespan(application):
 
 
 
-app = FastAPI(title="cmnc-veyon-service", lifespan=lifespan)
+app = FastAPI(title="cmnc-veyon-service", lifespan=lifespan, telemetry={"logs": False})
 
 
 @app.get("/health")

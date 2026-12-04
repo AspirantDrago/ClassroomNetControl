@@ -66,6 +66,7 @@ logging.getLogger("uvicorn.access").addFilter(HealthCheckAccessFilter())
 
 
 app = FastAPI(
+    telemetry={"logs": False},
     title=settings.service_name,
     lifespan=lifespan,
 )

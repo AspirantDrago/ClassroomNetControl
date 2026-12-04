@@ -81,7 +81,7 @@ async def lifespan(app):
                 await client.close()
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(title=settings.service_name, lifespan=lifespan, telemetry={"logs": False})
 
 app.add_middleware(
     CORSMiddleware,

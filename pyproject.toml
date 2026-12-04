@@ -13,6 +13,7 @@ members = [
     "services/cmnc-classroom-service",
     "services/cmnc-inventory-service",
     "services/cmnc-camera-service",
+    "services/cmnc-maintenance-service",
     "services/cmnc-veyon-service",
     "services/cmnc-mikrotik-poller-service",
     "services/cmnc-policy-sync-service",
@@ -20,7 +21,8 @@ members = [
 
 [dependency-groups]
 dev = [
-    "ruff==0.17.3",
+    "ruff==0.17.6",
     "pytest==9.2.0",
-    "pytest-asyncio==1.4.1.post1",
+    "pytest-asyncio==1.5.0",
+    "aiosqlite==0.22.1",
 ]

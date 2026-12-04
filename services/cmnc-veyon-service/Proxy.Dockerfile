@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     qt6-5compat-dev qt6-httpserver-dev libqca-qt6-dev libssl-dev libvncserver-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN apt-get update && apt-get install -y --no-install-recommends qt6-websockets-dev && rm -rf /var/lib/apt/lists/*
-ADD --checksum=sha256:92ef01feb342fa1357fea5bbf957d0791d784f969ce490db2472bc59fbdb98eb https://codeload.github.com/veyon/veyon/tar.gz/refs/tags/v4.11.4 /tmp/veyon-source.tar.gz
+ADD --checksum=sha256:c2f06bf70d9295bb823a861d9ea41768e48b485efcfdbf3d3cf1746686b258c2 https://codeload.github.com/veyon/veyon/tar.gz/refs/tags/v4.11.6 /tmp/veyon-source.tar.gz
 RUN mkdir /source && tar -xzf /tmp/veyon-source.tar.gz -C /source --strip-components=1
 COPY services/cmnc-veyon-service/native-input /patch
 RUN python3 /patch/patch.py /source \
@@ -26,7 +26,7 @@ RUN python3 /qt-http-fix/patch.py /qt-http-source \
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR=/tmp/veyon-runtime VEYON_LOG_LEVEL=warning
-ADD --checksum=sha256:c604ac465da02d116e8ed50f1dea11af65b6cd9ed7bdcbc06176ec68172e5d46 https://github.com/veyon/veyon/releases/download/v4.11.4/veyon_4.11.4.0-ubuntu.24.04_amd64.deb /tmp/veyon.deb
+ADD --checksum=sha256:27b3118e5202cbe1eea7c13df76f389e85bfe38d007fac4d572b8edde98a0597 https://github.com/veyon/veyon/releases/download/v4.11.6/veyon_4.11.6.0-ubuntu.24.04_amd64.deb /tmp/veyon.deb
 RUN apt-get update \
     && apt-get install -y --no-install-recommends /tmp/veyon.deb curl libqca-qt6-plugins qt6-qpa-plugins \
     && rm -f /tmp/veyon.deb \
