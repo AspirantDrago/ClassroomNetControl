@@ -30,6 +30,11 @@ server {
         proxy_pass http://127.0.0.1:${CMNC_API_GATEWAY_PORT}/health;
     }
 
+    location = /manifest.webmanifest {
+        default_type application/manifest+json;
+        try_files $uri =404;
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
     }
