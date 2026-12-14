@@ -57,6 +57,12 @@
     opacity: 0.72;
 }
 
+.dynamic-device-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .icon-danger-button {
     color: #fecaca;
     cursor: pointer;

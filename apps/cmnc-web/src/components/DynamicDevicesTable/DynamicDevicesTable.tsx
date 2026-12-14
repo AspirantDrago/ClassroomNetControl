@@ -102,28 +102,35 @@ export function DynamicDevicesTable(props: DynamicDevicesTableProps) {
                                 <td>
                                     {!canManageWorkstations ? (
                                         <span className="muted">Нет прав</span>
-                                    ) : !device.active ? (
-                                        <button
-                                            className="icon-danger-button"
-                                            title="Удалить неактивное устройство из базы данных"
-                                            aria-label="Удалить неактивное устройство из базы данных"
-                                            disabled={cleanupBusy || busyDeleteObservedDeviceId === device.id}
-                                            onClick={() => onDeleteInactive(device)}
-                                        >
-                                            {busyDeleteObservedDeviceId === device.id ? "..." : "×"}
-                                        </button>
-                                    ) : canPinObservedDevice(device) ? (
-                                        <button
-                                            className="secondary-button compact-button"
-                                            disabled={cleanupBusy || busyPinMac === device.mac_address}
-                                            onClick={() => onOpenPinForm(device)}
-                                        >
-                                            {busyPinMac === device.mac_address ? "..." : "Закрепить"}
-                                        </button>
                                     ) : (
-                                        <span className="muted">
-                                            {getObservedDevicePinText(device)}
-                                        </span>
+                                        <div className="dynamic-device-actions">
+                                            {canPinObservedDevice(device) ? (
+                                                <button
+                                                    type="button"
+                                                    className="secondary-button compact-button"
+                                                    disabled={cleanupBusy || busyPinMac === device.mac_address}
+                                                    onClick={() => onOpenPinForm(device)}
+                                                >
+                                                    {busyPinMac === device.mac_address ? "..." : "Закрепить"}
+                                                </button>
+                                            ) : device.active && (
+                                                <span className="muted">
+                                                    {getObservedDevicePinText(device)}
+                                                </span>
+                                            )}
+                                            {!device.active && (
+                                                <button
+                                                    type="button"
+                                                    className="icon-danger-button"
+                                                    title="Удалить неактивное устройство из базы данных"
+                                                    aria-label="Удалить неактивное устройство из базы данных"
+                                                    disabled={cleanupBusy || busyDeleteObservedDeviceId === device.id}
+                                                    onClick={() => onDeleteInactive(device)}
+                                                >
+                                                    {busyDeleteObservedDeviceId === device.id ? "..." : "×"}
+                                                </button>
+                                            )}
+                                        </div>
                                     )}
                                 </td>
                             </tr>
