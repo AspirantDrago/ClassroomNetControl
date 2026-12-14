@@ -505,7 +505,7 @@ export function ClassroomCameraPanel({
                                 playsInline
                                 disablePictureInPicture
                                 onLoadedMetadata={(event) => {
-                                    if (!camera.onvif || !session) {
+                                    if (!session) {
                                         return;
                                     }
                                     const {videoWidth, videoHeight} = event.currentTarget;
