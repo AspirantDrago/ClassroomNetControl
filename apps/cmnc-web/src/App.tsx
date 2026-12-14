@@ -1099,6 +1099,7 @@ export function App() {
                                             key={camera.id ?? camera.name}
                                             classroomId={dashboard.classroom.id}
                                             camera={camera}
+                                            canViewInformation={userCanOpenSettings}
                                         />
                                     ))}
 

@@ -11,11 +11,13 @@ import {
     getCameraStreamUrl,
     getClassroomCameraResolutions,
 } from "../../api";
+import { CameraInformationDialog } from "./CameraInformationDialog";
 import "./ClassroomCameraPanel.css";
 
 type ClassroomCameraPanelProps = {
     classroomId: number;
     camera: ClassroomCamera;
+    canViewInformation?: boolean;
 };
 
 const ACCESS_TOKEN_STORAGE_KEY = "cmnc_access_token";
@@ -86,6 +88,7 @@ function requestFullscreen(element: HTMLElement): Promise<void> | void {
 export function ClassroomCameraPanel({
     classroomId,
     camera,
+    canViewInformation = false,
 }: ClassroomCameraPanelProps) {
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const isMutedRef = useRef(true);
@@ -108,6 +111,7 @@ export function ClassroomCameraPanel({
 
     const [sessionVersion, setSessionVersion] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
+    const [informationOpen, setInformationOpen] = useState(false);
     const [fps, setFps] = useState(0);
     const [discoveredResolutions, setDiscoveredResolutions] = useState<Partial<Record<CameraQuality, string>>>({});
     const [playbackResolutions, setPlaybackResolutions] = useState<Partial<Record<CameraQuality, string>>>({});
@@ -506,16 +510,37 @@ export function ClassroomCameraPanel({
 
     return (
         <section className="classroom-camera-panel">
-            <button
-                type="button"
-                className="classroom-camera-panel__summary"
-                aria-expanded={isOpen}
-                onClick={togglePanel}
-            >
-                <span>{isOpen ? "▼" : "▶"}</span>
-                <span>Камера: {camera.name}</span>
+            <div className="classroom-camera-panel__header">
+                <button
+                    type="button"
+                    className="classroom-camera-panel__summary"
+                    aria-expanded={isOpen}
+                    onClick={togglePanel}
+                >
+                    <span>{isOpen ? "▼" : "▶"}</span>
+                    <span>Камера: {camera.name}</span>
+                </button>
+                {camera.onvif && canViewInformation && (
+                    <button
+                        type="button"
+                        className="classroom-camera-panel__information"
+                        title="Информация о камере"
+                        aria-label={`Информация о камере ${camera.name}`}
+                        onClick={() => setInformationOpen(true)}
+                    >
+                        <span aria-hidden="true">i</span>
+                    </button>
+                )}
                 {isOpen && <span className="device-fps">({fps} FPS)</span>}
-            </button>
+                {camera.onvif && canViewInformation && informationOpen && (
+                    <CameraInformationDialog
+                        classroomId={classroomId}
+                        cameraId={camera.id}
+                        name={camera.name}
+                        onClose={() => setInformationOpen(false)}
+                    />
+                )}
+            </div>
 
             {isOpen && (
                 <div className="classroom-camera-panel__body">

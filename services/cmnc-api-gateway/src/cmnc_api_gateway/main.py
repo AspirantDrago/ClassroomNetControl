@@ -22,6 +22,7 @@ from cmnc_api_gateway.onvif import (
     public_camera,
     request_keyframe,
 )
+from cmnc_api_gateway.onvif_info import collect_camera_info
 from cmnc_api_gateway.wake_on_lan import check_wol_capability, send_wol_packets
 from cmnc_api_gateway.clients import ServiceClient
 from cmnc_api_gateway.schemas import (
@@ -2828,6 +2829,27 @@ async def create_camera_session_response(
         "expires_in_seconds": data.get("expires_in_seconds"),
     }
 
+
+
+@app.get("/api/classrooms/{classroom_id}/cameras/{camera_id}/info")
+async def get_classroom_camera_info(
+    classroom_id: int,
+    camera_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> JSONResponse:
+    principal = await get_current_principal(request, authorization)
+    if not is_administrator(principal):
+        raise HTTPException(status_code=403, detail="Сведения о камере доступны администраторам.")
+    await ensure_classroom_access(principal, classroom_id)
+    camera = await get_camera_or_404(classroom_id, camera_id)
+    if not camera.get("is_enabled") or not camera.get("onvif"):
+        raise HTTPException(status_code=404, detail="Камера ONVIF не найдена.")
+    try:
+        report = await collect_camera_info(camera)
+    except ValueError:
+        raise HTTPException(status_code=502, detail="Камера не вернула сведения ONVIF.") from None
+    return JSONResponse(report, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/classrooms/{classroom_id}/cameras/{camera_id}/resolutions")

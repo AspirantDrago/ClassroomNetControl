@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { extractErrorDetail, getOutputCommand, startOutputCommand, type CommandOutputJob } from "../../api";
+import { copyText } from "../../clipboard";
 import "./CommandOutputDialog.css";
 
 export function CommandOutputDialog({scope, targetId, title, onClose}: {
@@ -77,27 +78,6 @@ export function CommandOutputDialog({scope, targetId, title, onClose}: {
 }
 
 
-async function copyOutput(text: string, container: HTMLElement) {
-    if (navigator.clipboard?.writeText) {
-        try {await navigator.clipboard.writeText(text); return;} catch { /* Support HTTP sites with the selection fallback. */ }
-    }
-    const focused = document.activeElement;
-    const selection = document.createElement("textarea");
-    selection.value = text;
-    selection.readOnly = true;
-    selection.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";
-    // A modal dialog makes elements outside its top layer inert.
-    container.appendChild(selection);
-    try {
-        selection.focus({preventScroll: true});
-        selection.select();
-        if (!document.execCommand("copy")) throw new Error("Не удалось скопировать. Выделите текст вручную.");
-    } finally {
-        selection.remove();
-        if (focused instanceof HTMLElement) focused.focus({preventScroll: true});
-    }
-}
-
 function OutputStream({label, text, errorStream = false}: {label: string; text: string; errorStream?: boolean}) {
     const [copied, setCopied] = useState(false);
     const [copyError, setCopyError] = useState<string | null>(null);
@@ -111,7 +91,7 @@ function OutputStream({label, text, errorStream = false}: {label: string; text: 
                     const container = event.currentTarget.closest("dialog")!;
                     setCopyError(null);
                     try {
-                        await copyOutput(text, container);
+                        await copyText(text, container);
                         setCopied(true); clearTimeout(feedback.current);
                         feedback.current = setTimeout(() => setCopied(false), 2000);
                     } catch (err) {setCopyError(extractErrorDetail(err));}

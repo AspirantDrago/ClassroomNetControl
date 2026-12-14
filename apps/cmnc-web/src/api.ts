@@ -364,6 +364,19 @@ export function createClassroomCameraSession(
     );
 }
 
+export type CameraInformation = {
+    sections: {
+        name: string;
+        entries: {operation: string; target: string | null; data: Record<string, unknown>}[];
+    }[];
+    unavailable_requests: number;
+    partial: boolean;
+};
+
+export function getClassroomCameraInformation(classroomId: number, cameraId: number, signal: AbortSignal) {
+    return request<CameraInformation>(`/api/classrooms/${classroomId}/cameras/${cameraId}/info`, {signal});
+}
+
 export function getClassroomCameraResolutions(
     classroomId: number,
     cameraId: number,
