@@ -154,6 +154,7 @@ async def create_camera_session(
         quality=session.quality,
         stream_path=f"/internal/camera/sessions/{session.id}/hls/index.m3u8",
         expires_in_seconds=min(settings.session_ttl_seconds, settings.viewer_idle_timeout_seconds),
+        waiting_for_first_segment=viewer_count == 1 and not (stream.hls_dir / "index.m3u8").exists(),
     )
 
 

@@ -9,6 +9,8 @@ from cmnc_api_gateway import onvif
 
 @pytest.mark.parametrize("media, use_capabilities", [(onvif.MEDIA, True), (onvif.MEDIA2, False)])
 def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypatch, media, use_capabilities):
+    keyframe_tokens = []
+
     def respond(request):
         assert request.url.host == "camera.local"
         assert request.url.port == 8088
@@ -29,6 +31,11 @@ def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypa
                 f'<Profiles token="{token}"><Resolution><Width>{width}</Width><Height>{height}</Height></Resolution></Profiles>'
                 for token, width, height in [("low", 640, 360), ("high", 1920, 1080)]
             )
+        elif action == "SetSynchronizationPoint":
+            assert request.url.path == "/onvif/media"
+            assert operation.tag == f"{{{media}}}SetSynchronizationPoint"
+            keyframe_tokens.append(onvif.value(operation, "ProfileToken"))
+            xml = ""
         else:
             assert action == "GetStreamUri"
             assert onvif.value(operation, "Protocol") == "RTSP"
@@ -46,6 +53,10 @@ def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypa
     public = onvif.public_camera(result)
     assert public["rtsp_main_stream"] is None and public["rtsp_sub_stream"] is None
     assert public["qualities"] == ["main", "sub"]
-    assert "password" not in public["onvif"]
-    edit = {"name": "Renamed", "onvif": {**result["onvif"], "password": ""}}
+    assert public["onvif"] == {"host": "camera.local", "port": 8088, "username": "user"}
+    edit = {"name": "Renamed", "onvif": {**public["onvif"], "password": ""}}
     assert asyncio.run(onvif.prepare_camera_payload(edit, result)) == {"name": "Renamed", "onvif": result["onvif"]}
+
+    asyncio.run(onvif.request_keyframe(result["onvif"], "sub", result["rtsp_sub_stream"]))
+    asyncio.run(onvif.request_keyframe(public["onvif"], "main", result["rtsp_main_stream"]))
+    assert keyframe_tokens == ["low", "high"]

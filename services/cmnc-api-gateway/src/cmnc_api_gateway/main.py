@@ -12,11 +12,11 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel
 import uvicorn
-from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from cmnc_api_gateway.onvif import prepare_camera_payload, public_camera
+from cmnc_api_gateway.onvif import prepare_camera_payload, public_camera, request_keyframe
 from cmnc_api_gateway.wake_on_lan import check_wol_capability, send_wol_packets
 from cmnc_api_gateway.clients import ServiceClient
 from cmnc_api_gateway.schemas import (
@@ -2766,6 +2766,7 @@ async def create_camera_session_response(
     classroom_id: int,
     camera: dict[str, Any],
     payload: dict[str, Any],
+    background_tasks: BackgroundTasks,
 ) -> dict[str, Any]:
     camera_id = camera.get("id")
 
@@ -2800,6 +2801,9 @@ async def create_camera_session_response(
         raise HTTPException(status_code=502, detail="Invalid camera service response")
 
     session_id = data["session_id"]
+    onvif = camera.get("onvif")
+    if onvif and data.get("waiting_for_first_segment") is True:
+        background_tasks.add_task(request_keyframe, onvif, quality, rtsp_url)
 
     return {
         "mode": data.get("mode", "hls"),
@@ -2818,12 +2822,13 @@ async def create_named_classroom_camera_session(
     camera_id: int,
     payload: dict[str, Any],
     request: Request,
+    background_tasks: BackgroundTasks,
     authorization: str | None = Header(default=None),
 ) -> Any:
     principal = await get_current_principal(request, authorization)
     await ensure_classroom_access(principal, classroom_id)
     camera = await get_camera_or_404(classroom_id, camera_id)
-    return await create_camera_session_response(classroom_id, camera, payload)
+    return await create_camera_session_response(classroom_id, camera, payload, background_tasks)
 
 
 @app.delete("/api/camera/sessions/{session_id}", status_code=204)

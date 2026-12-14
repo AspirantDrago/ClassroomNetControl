@@ -17,6 +17,7 @@ class CameraSessionResponse(BaseModel):
     quality: str
     stream_path: str
     expires_in_seconds: int
+    waiting_for_first_segment: bool = False
 
 
 class CameraSessionStopResponse(BaseModel):
