@@ -29,6 +29,7 @@ class ClassroomCameraRead(BaseModel):
     name: str
     sort_order: int
     is_enabled: bool
+    onvif: dict | None = None
     rtsp_main_stream: str | None
     rtsp_sub_stream: str | None
     default_quality: str
@@ -38,6 +39,7 @@ class ClassroomCameraCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     sort_order: int = 0
     is_enabled: bool = True
+    onvif: dict | None = None
     rtsp_main_stream: str | None = Field(default=None, max_length=4096)
     rtsp_sub_stream: str | None = Field(default=None, max_length=4096)
     default_quality: str = Field(default="sub", pattern="^(main|sub)$")
@@ -47,6 +49,7 @@ class ClassroomCameraUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     sort_order: int | None = None
     is_enabled: bool | None = None
+    onvif: dict | None = None
     rtsp_main_stream: str | None = Field(default=None, max_length=4096)
     rtsp_sub_stream: str | None = Field(default=None, max_length=4096)
     default_quality: str | None = Field(default=None, pattern="^(main|sub)$")

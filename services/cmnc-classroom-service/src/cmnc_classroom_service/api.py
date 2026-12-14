@@ -238,6 +238,7 @@ async def create_classroom_camera(
         name=payload.name.strip(),
         sort_order=payload.sort_order,
         is_enabled=payload.is_enabled,
+        onvif=payload.onvif,
         rtsp_main_stream=rtsp_main_stream,
         rtsp_sub_stream=rtsp_sub_stream,
         default_quality=default_quality,

@@ -7,6 +7,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -86,6 +87,7 @@ class ClassroomCamera(Base):
         server_default=text("true"),
         default=True,
     )
+    onvif: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     rtsp_main_stream: Mapped[str | None] = mapped_column(Text, nullable=True)
     rtsp_sub_stream: Mapped[str | None] = mapped_column(Text, nullable=True)
     default_quality: Mapped[str] = mapped_column(

@@ -503,7 +503,11 @@ export function updateClassroom(
     });
 }
 
+export type CameraOnvifEndpoint = {host: string; port: number; username: string};
+
 export type AdminClassroomCamera = {
+    onvif?: CameraOnvifEndpoint | null;
+    qualities?: CameraQuality[];
     id: number;
     classroom_id: number;
     name: string;
@@ -518,12 +522,14 @@ export type AdminClassroomCameraCreateRequest = {
     name: string;
     sort_order: number;
     is_enabled: boolean;
-    rtsp_main_stream: string | null;
-    rtsp_sub_stream: string | null;
-    default_quality: CameraQuality;
+    onvif?: (CameraOnvifEndpoint & {password: string}) | null;
+    rtsp_main_stream?: string | null;
+    rtsp_sub_stream?: string | null;
+    default_quality?: CameraQuality;
 };
 
 export type AdminClassroomCameraUpdateRequest = {
+    onvif?: (CameraOnvifEndpoint & {password: string}) | null;
     name?: string;
     sort_order?: number;
     is_enabled?: boolean;

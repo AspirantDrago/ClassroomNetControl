@@ -16,6 +16,7 @@ from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
+from cmnc_api_gateway.onvif import prepare_camera_payload, public_camera
 from cmnc_api_gateway.wake_on_lan import check_wol_capability, send_wol_packets
 from cmnc_api_gateway.clients import ServiceClient
 from cmnc_api_gateway.schemas import (
@@ -2114,7 +2115,7 @@ async def admin_get_classroom_cameras(
     if not isinstance(cameras, list):
         raise HTTPException(status_code=502, detail="Invalid classroom service response")
 
-    return cameras
+    return [public_camera(camera) for camera in cameras]
 
 
 @app.post("/api/admin/classrooms/{classroom_id}/cameras")
@@ -2126,12 +2127,13 @@ async def admin_create_classroom_camera(
 ) -> Any:
     principal = await get_current_principal(request, authorization)
     require_permission(principal, PERMISSION_CLASSROOMS_MANAGE)
+    payload = await prepare_camera_payload(payload)
 
     try:
-        return await classroom_client.post_json(
+        return public_camera(await classroom_client.post_json(
             f"/internal/classrooms/{classroom_id}/cameras",
             json=payload,
-        )
+        ))
     except httpx.HTTPStatusError as exc:
         raise HTTPException(
             status_code=exc.response.status_code,
@@ -2154,12 +2156,15 @@ async def admin_update_classroom_camera(
 ) -> Any:
     principal = await get_current_principal(request, authorization)
     require_permission(principal, PERMISSION_CLASSROOMS_MANAGE)
+    if payload.get("onvif") is not None:
+        existing = await get_camera_or_404(classroom_id, camera_id)
+        payload = await prepare_camera_payload(payload, existing)
 
     try:
-        return await classroom_client.patch_json(
+        return public_camera(await classroom_client.patch_json(
             f"/internal/classrooms/{classroom_id}/cameras/{camera_id}",
             json=payload,
-        )
+        ))
     except httpx.HTTPStatusError as exc:
         raise HTTPException(
             status_code=exc.response.status_code,

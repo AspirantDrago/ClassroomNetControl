@@ -63,21 +63,8 @@
     gap: 8px;
 }
 
-.classroom-cameras-admin-panel__table .classroom-cameras-admin-panel__editor-row > td {
-    padding: 0 0 12px;
-}
-
-.classroom-cameras-admin-panel__editor-row .classroom-camera-form {
-    margin-top: 8px;
-}
-
 .classroom-camera-form {
-    margin-top: 14px;
-    scroll-margin-top: 16px;
-    padding: 14px;
-    border: 1px solid #1f2937;
-    border-radius: 12px;
-    background: #020617;
+    padding: 18px;
 }
 
 .classroom-camera-form__header {
@@ -90,29 +77,35 @@
 
 .classroom-camera-form-grid {
     display: grid;
-    grid-template-columns: 2fr 1fr 1.3fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 16px;
 }
 
-.classroom-camera-rtsp-grid {
+.classroom-camera-connection-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 16px;
 }
 
+.classroom-camera-protocol,
 .classroom-camera-form-grid label,
-.classroom-camera-rtsp-grid label {
+.classroom-camera-connection-grid label {
     display: grid;
     gap: 5px;
     color: #9ca3af;
     font-size: 13px;
 }
 
+.classroom-camera-protocol__options {
+    display: flex;
+    gap: 6px;
+}
+
 .classroom-camera-form-grid input,
 .classroom-camera-form-grid select,
-.classroom-camera-rtsp-grid input {
+.classroom-camera-connection-grid input {
     width: 100%;
     border: 1px solid #334155;
     border-radius: 8px;
@@ -123,7 +116,7 @@
 
 .classroom-camera-form-grid input:focus,
 .classroom-camera-form-grid select:focus,
-.classroom-camera-rtsp-grid input:focus {
+.classroom-camera-connection-grid input:focus {
     outline: 1px solid #2563eb;
 }
 
@@ -181,7 +174,7 @@
     }
 
     .classroom-camera-form-grid,
-    .classroom-camera-rtsp-grid {
+    .classroom-camera-connection-grid {
         grid-template-columns: 1fr;
     }
 
@@ -192,4 +185,18 @@
     .classroom-camera-form-actions button {
         width: 100%;
     }
+}
+
+.classroom-camera-dialog {
+    width: min(720px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: 0;
+    border: 1px solid #334155;
+    border-radius: 14px;
+    background: #111827;
+    color: #e5e7eb;
+}
+
+.classroom-camera-dialog::backdrop {
+    background: rgba(2, 6, 23, 0.65);
 }
