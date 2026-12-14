@@ -397,27 +397,52 @@ export function ClassroomCameraPanel({
         };
     }, [streamUrl]);
 
+    const sessionQuality = session?.quality;
     useEffect(() => {
         const video = videoRef.current;
-        if (!isOpen || !streamUrl || !video?.getVideoPlaybackQuality) {
+        if (!isOpen || !streamUrl || !video || !sessionQuality) {
             return;
         }
 
+        const updateResolution = () => {
+            const {videoWidth, videoHeight} = video;
+            if (videoWidth && videoHeight) {
+                const resolution = `${videoWidth}×${videoHeight}`;
+                setPlaybackResolutions((current) => current[sessionQuality] === resolution
+                    ? current
+                    : {...current, [sessionQuality]: resolution});
+            }
+        };
+        video.addEventListener("resize", updateResolution);
+        video.addEventListener("loadeddata", updateResolution);
+        video.addEventListener("playing", updateResolution);
+        updateResolution();
+
         const presentedFrames = () => {
+            if (!video.getVideoPlaybackQuality) {
+                return 0;
+            }
             const {totalVideoFrames, droppedVideoFrames} = video.getVideoPlaybackQuality();
             return totalVideoFrames - droppedVideoFrames;
         };
         let previousFrames = presentedFrames();
         let measuredAt = performance.now();
         const timer = window.setInterval(() => {
+            updateResolution();
             const now = performance.now();
             const frames = presentedFrames();
             setFps(Math.round(Math.max(0, frames - previousFrames) * 1000 / (now - measuredAt)));
             previousFrames = frames;
             measuredAt = now;
         }, 1000);
-        return () => window.clearInterval(timer);
-    }, [isOpen, streamUrl]);
+
+        return () => {
+            window.clearInterval(timer);
+            video.removeEventListener("resize", updateResolution);
+            video.removeEventListener("loadeddata", updateResolution);
+            video.removeEventListener("playing", updateResolution);
+        };
+    }, [isOpen, streamUrl, sessionQuality]);
 
     if (!camera.enabled || camera.id === null || selectedQuality === null) {
         return null;
@@ -504,18 +529,6 @@ export function ClassroomCameraPanel({
                                 autoPlay
                                 playsInline
                                 disablePictureInPicture
-                                onLoadedMetadata={(event) => {
-                                    if (!session) {
-                                        return;
-                                    }
-                                    const {videoWidth, videoHeight} = event.currentTarget;
-                                    if (videoWidth && videoHeight) {
-                                        setPlaybackResolutions((current) => ({
-                                            ...current,
-                                            [session.quality]: `${videoWidth}×${videoHeight}`,
-                                        }));
-                                    }
-                                }}
                                 onContextMenu={(event) => event.preventDefault()}
                             />
                             <div className="classroom-camera-panel__controls">
