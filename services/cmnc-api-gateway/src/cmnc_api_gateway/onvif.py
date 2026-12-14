@@ -250,6 +250,32 @@ def connection_fields(metadata: dict) -> dict:
     return {key: metadata[key] for key in ("host", "port", "username") if key in metadata}
 
 
+async def discover_camera_resolutions(camera: dict) -> dict[str, str]:
+    metadata = camera.get("onvif")
+    if not metadata:
+        return {}
+
+    urls = {
+        quality: camera[f"rtsp_{quality}_stream"]
+        for quality in ("main", "sub")
+        if camera.get(f"rtsp_{quality}_stream")
+    }
+    if not urls:
+        return {}
+
+    try:
+        stored_url = next(iter(urls.values()))
+        password = unquote(urlsplit(stored_url).password or "")
+        settings = OnvifConnection(**connection_fields(metadata), password=password)
+        async with asyncio.timeout(5):
+            streams = await discover(settings)
+    except ONVIF_ERRORS + (TimeoutError,):
+        return {}
+
+    resolutions = {stream.url: stream.resolution for stream in streams if stream and stream.resolution}
+    return {quality: resolutions[url] for quality, url in urls.items() if url in resolutions}
+
+
 async def request_keyframe(metadata: dict, quality: str, rtsp_url: str) -> None:
     try:
         # FFmpeg starts before this response is sent. Give RTSP SETUP/PLAY a head start.

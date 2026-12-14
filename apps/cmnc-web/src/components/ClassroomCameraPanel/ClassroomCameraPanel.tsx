@@ -9,6 +9,7 @@ import {
     deleteCameraSession,
     extractErrorDetail,
     getCameraStreamUrl,
+    getClassroomCameraResolutions,
 } from "../../api";
 import "./ClassroomCameraPanel.css";
 
@@ -108,6 +109,8 @@ export function ClassroomCameraPanel({
     const [sessionVersion, setSessionVersion] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
     const [fps, setFps] = useState(0);
+    const [discoveredResolutions, setDiscoveredResolutions] = useState<Partial<Record<CameraQuality, string>>>({});
+    const [playbackResolutions, setPlaybackResolutions] = useState<Partial<Record<CameraQuality, string>>>({});
     const [isMuted, setIsMuted] = useState(true);
     const [selectedQuality, setSelectedQuality] = useState<CameraQuality | null>(
         defaultQuality,
@@ -128,6 +131,27 @@ export function ClassroomCameraPanel({
     useEffect(() => {
         setSelectedQuality(defaultQuality);
     }, [defaultQuality]);
+
+    const needsResolutions = camera.onvif && camera.qualities.some(
+        (quality) => !camera.quality_resolutions?.[quality] && !discoveredResolutions[quality],
+    );
+    useEffect(() => {
+        if (!isOpen || !needsResolutions || camera.id === null) {
+            return;
+        }
+
+        const controller = new AbortController();
+        void getClassroomCameraResolutions(classroomId, camera.id, controller.signal)
+            .then((resolutions) => {
+                if (!controller.signal.aborted) {
+                    setDiscoveredResolutions(resolutions);
+                }
+            })
+            .catch(() => {
+                // Playback can still provide the dimensions of the active stream.
+            });
+        return () => controller.abort();
+    }, [camera.id, classroomId, isOpen, needsResolutions]);
 
     useEffect(() => {
         let cancelled = false;
@@ -400,8 +424,8 @@ export function ClassroomCameraPanel({
     }
 
     const canSelectQuality = camera.qualities.length > 1 && !busy;
-    const resolutions = camera.quality_resolutions;
-    const hasResolutions = resolutions && camera.qualities.some((quality) => resolutions[quality]);
+    const resolutions = {...playbackResolutions, ...discoveredResolutions, ...camera.quality_resolutions};
+    const hasResolutions = camera.qualities.some((quality) => resolutions[quality]);
 
     function togglePanel() {
         setError(null);
@@ -480,6 +504,18 @@ export function ClassroomCameraPanel({
                                 autoPlay
                                 playsInline
                                 disablePictureInPicture
+                                onLoadedMetadata={(event) => {
+                                    if (!camera.onvif || !session) {
+                                        return;
+                                    }
+                                    const {videoWidth, videoHeight} = event.currentTarget;
+                                    if (videoWidth && videoHeight) {
+                                        setPlaybackResolutions((current) => ({
+                                            ...current,
+                                            [session.quality]: `${videoWidth}×${videoHeight}`,
+                                        }));
+                                    }
+                                }}
                                 onContextMenu={(event) => event.preventDefault()}
                             />
                             <div className="classroom-camera-panel__controls">

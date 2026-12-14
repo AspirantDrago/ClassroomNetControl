@@ -61,6 +61,7 @@ export type ClassroomCamera = {
     enabled: boolean;
     qualities: CameraQuality[];
     quality_resolutions?: Partial<Record<CameraQuality, string>>;
+    onvif?: boolean;
     default_quality: CameraQuality;
 };
 
@@ -361,6 +362,14 @@ export function createClassroomCameraSession(
             body: JSON.stringify({ quality }),
         },
     );
+}
+
+export function getClassroomCameraResolutions(
+    classroomId: number,
+    cameraId: number,
+    signal: AbortSignal,
+): Promise<Partial<Record<CameraQuality, string>>> {
+    return request(`/api/classrooms/${classroomId}/cameras/${cameraId}/resolutions`, {signal});
 }
 
 export function deleteCameraSession(sessionId: string): Promise<undefined> {

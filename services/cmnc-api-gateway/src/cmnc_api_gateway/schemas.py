@@ -55,6 +55,7 @@ class ClassroomCameraResponse(BaseModel):
     enabled: bool
     qualities: list[str]
     quality_resolutions: dict[str, str] = Field(default_factory=dict)
+    onvif: bool = False
     default_quality: str = "sub"
 
 

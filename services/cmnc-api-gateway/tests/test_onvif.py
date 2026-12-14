@@ -60,6 +60,10 @@ def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypa
     assert asyncio.run(onvif.prepare_camera_payload(edit, result)) == {"name": "Renamed", "onvif": result["onvif"]}
 
     older_camera = {**result, "onvif": public["onvif"], "default_quality": "main"}
+    assert asyncio.run(onvif.discover_camera_resolutions(older_camera)) == {
+        "main": "1920×1080",
+        "sub": "640×360",
+    }
     assert asyncio.run(onvif.prepare_camera_payload(edit, older_camera)) == {
         "name": "Renamed",
         "onvif": result["onvif"],

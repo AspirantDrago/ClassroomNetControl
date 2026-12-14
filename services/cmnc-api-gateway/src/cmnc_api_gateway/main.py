@@ -16,7 +16,12 @@ from fastapi import BackgroundTasks, FastAPI, File, Header, HTTPException, Reque
 from fastapi.responses import Response, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from cmnc_api_gateway.onvif import prepare_camera_payload, public_camera, request_keyframe
+from cmnc_api_gateway.onvif import (
+    discover_camera_resolutions,
+    prepare_camera_payload,
+    public_camera,
+    request_keyframe,
+)
 from cmnc_api_gateway.wake_on_lan import check_wol_capability, send_wol_packets
 from cmnc_api_gateway.clients import ServiceClient
 from cmnc_api_gateway.schemas import (
@@ -292,6 +297,7 @@ def get_camera_info(camera: dict[str, Any]) -> dict[str, Any]:
         "enabled": bool(camera.get("is_enabled") and qualities),
         "qualities": qualities,
         "quality_resolutions": resolutions,
+        "onvif": bool(camera.get("onvif")),
         "default_quality": default_quality or "sub",
     }
 
@@ -2822,6 +2828,25 @@ async def create_camera_session_response(
         "expires_in_seconds": data.get("expires_in_seconds"),
     }
 
+
+
+@app.get("/api/classrooms/{classroom_id}/cameras/{camera_id}/resolutions")
+async def get_classroom_camera_resolutions(
+    classroom_id: int,
+    camera_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict[str, str]:
+    principal = await get_current_principal(request, authorization)
+    await ensure_classroom_access(principal, classroom_id)
+    camera = await get_camera_or_404(classroom_id, camera_id)
+    if not camera.get("is_enabled"):
+        raise HTTPException(status_code=404, detail="Camera not found")
+
+    resolutions = get_camera_info(camera)["quality_resolutions"]
+    if len(resolutions) < len(get_camera_qualities(camera)):
+        resolutions = {**await discover_camera_resolutions(camera), **resolutions}
+    return resolutions
 
 
 @app.post("/api/classrooms/{classroom_id}/cameras/{camera_id}/session")
