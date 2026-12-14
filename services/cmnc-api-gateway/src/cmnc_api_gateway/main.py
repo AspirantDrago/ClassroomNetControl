@@ -3,10 +3,10 @@ from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 
 import logging
+import os
 import ipaddress
 import json
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any, Literal
 
 import httpx
@@ -3072,15 +3072,9 @@ def get_default_build_info() -> dict[str, Any]:
 
 @app.get("/api/build-info")
 async def build_info() -> dict[str, Any]:
-    path = Path("/app/.build-info.json")
-
-    if not path.is_file():
-        return get_default_build_info()
-
     try:
-        with path.open("r", encoding="utf-8") as file:
-            data = json.load(file)
-    except (OSError, json.JSONDecodeError):
+        data = json.loads(os.environ.get("CMNC_BUILD_INFO", ""))
+    except json.JSONDecodeError:
         return get_default_build_info()
 
     if not isinstance(data, dict):

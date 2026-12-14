@@ -17,6 +17,9 @@ COPY services/cmnc-api-gateway ./services/cmnc-api-gateway
 
 RUN uv sync --frozen --package cmnc-api-gateway --no-dev
 
+ARG CMNC_BUILD_INFO
+ENV CMNC_BUILD_INFO=${CMNC_BUILD_INFO}
+
 EXPOSE 8000
 
 CMD ["uvicorn", "cmnc_api_gateway.statistics_main:app", "--host", "0.0.0.0", "--port", "8000"]

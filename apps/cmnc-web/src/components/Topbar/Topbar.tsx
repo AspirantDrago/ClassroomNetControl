@@ -258,6 +258,10 @@ function formatBuildInfoTitle(buildInfo: BuildInfo): string {
         `Сборка compose: ${buildInfo.compose_build_number}`,
     ];
 
+    if (buildInfo.git_commit) {
+        parts.push(`Git: ${buildInfo.git_commit.slice(0, 12)}`);
+    }
+
     if (buildInfo.built_at) {
         parts.push(`Дата сборки: ${formatBuildDate(buildInfo.built_at)}`);
     }

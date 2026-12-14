@@ -1,61 +1,86 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BUILD_INFO_FILE=".build-info.json"
+cd "$(git rev-parse --show-toplevel)"
+exec 9<"$(git rev-parse --git-common-dir)"
+flock 9
 
-git_commit_count="$(git rev-list --count HEAD)"
-built_at="$(date -Iseconds)"
+services=("$@")
+publishes_web=false
+has_gateway=false
+has_web=false
+for service in "$@"; do
+  case "$service" in
+    cmnc-api-gateway) has_gateway=true ;;
+    cmnc-web) has_web=true ;;
+  esac
+done
 
-previous_git_commit_count=""
-previous_compose_build_number="-1"
-
-if [ -f "$BUILD_INFO_FILE" ]; then
-  previous_git_commit_count="$(
-    python3 -c "import json; print(json.load(open('$BUILD_INFO_FILE')).get('git_commit_count', ''))"
-  )"
-  previous_compose_build_number="$(
-    python3 -c "import json; print(json.load(open('$BUILD_INFO_FILE')).get('compose_build_number', -1))"
-  )"
+if [ "$#" -eq 0 ]; then
+  publishes_web=true
+elif "$has_gateway" || "$has_web"; then
+  publishes_web=true
+  "$has_gateway" || services+=(cmnc-api-gateway)
+  "$has_web" || services+=(cmnc-web)
 fi
 
-if [ "$previous_git_commit_count" = "$git_commit_count" ]; then
-  compose_build_number=$((previous_compose_build_number + 1))
-else
-  compose_build_number=0
+compose=(docker compose -f infra/docker-compose.yml --env-file .env)
+up_args=(-d --build --remove-orphans)
+if [ "$#" -gt 0 ]; then
+  up_args+=(--no-deps --force-recreate)
 fi
 
-version="v ${git_commit_count}.${compose_build_number}"
+if ! "$publishes_web"; then
+  "${compose[@]}" up "${up_args[@]}" "${services[@]}"
+  exit
+fi
 
-python3 - <<PY
+export CMNC_BUILD_INFO
+CMNC_BUILD_INFO="$(python3 - "$(git rev-parse HEAD)" "$(git rev-list --count HEAD)" "$(date -Iseconds)" <<'PY'
 import json
+import os
+import sys
+import tempfile
+from pathlib import Path
 
-data = {
-    "git_commit_count": int("$git_commit_count"),
-    "compose_build_number": int("$compose_build_number"),
-    "version": "$version",
-    "built_at": "$built_at",
+commit, count, built_at = sys.argv[1:]
+state = Path(".build-info.json")
+previous = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else {}
+# Старый формат хранит только число коммитов.
+same_commit = previous.get("git_commit", commit) == commit and previous.get("git_commit_count") == int(count)
+number = previous.get("compose_build_number", -1) + 1 if same_commit else 0
+build_info = {
+    "git_commit": commit,
+    "git_commit_count": int(count),
+    "compose_build_number": number,
+    "version": f"v {count}.{number}",
+    "built_at": built_at,
 }
 
-with open("$BUILD_INFO_FILE", "w", encoding="utf-8") as file:
-    json.dump(data, file, ensure_ascii=False, indent=2)
-    file.write("\\n")
+# Резервируем номер до запуска, чтобы не переиспользовать его после частичного сбоя.
+with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=state.parent, delete=False) as file:
+    try:
+        json.dump(build_info, file, ensure_ascii=False, indent=2)
+        file.write("\n")
+        file.flush()
+        os.fchmod(file.fileno(), 0o644)
+        os.replace(file.name, state)
+    finally:
+        if os.path.exists(file.name):
+            os.unlink(file.name)
+print(json.dumps(build_info, separators=(",", ":")))
 PY
+)"
+version="$(python3 -c 'import json, os; print(json.loads(os.environ["CMNC_BUILD_INFO"])["version"])')"
 
-echo "Build info updated: $version, $built_at"
+printf 'Building CMNC Web and API %s\n' "$version"
+"${compose[@]}" up "${up_args[@]}" --wait --wait-timeout 120 "${services[@]}"
 
-compose_args=(
-  -f infra/docker-compose.yml
-  --env-file .env
-  up
-  -d
-  --build
-  --remove-orphans
-)
-
-# Полный запуск обновляет только изменившиеся контейнеры.
-# Явно указанные сервисы принудительно перезапускаем, не трогая зависимости.
-if [ "$#" -gt 0 ]; then
-  compose_args+=(--no-deps --force-recreate)
-fi
-
-docker compose "${compose_args[@]}" "$@"
+for service in cmnc-web cmnc-api-gateway; do
+  running_build="$("${compose[@]}" exec -T "$service" printenv CMNC_BUILD_INFO)"
+  if [ "$running_build" != "$CMNC_BUILD_INFO" ]; then
+    printf 'Deployment verification failed: %s is running a different build.\n' "$service" >&2
+    exit 1
+  fi
+done
+printf 'CMNC Web and API deployed: %s\n' "$version"

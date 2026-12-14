@@ -353,6 +353,8 @@ services:
     build:
       context: ..
       dockerfile: services/cmnc-api-gateway/Dockerfile
+      args:
+        CMNC_BUILD_INFO: '${CMNC_BUILD_INFO:-}'
     container_name: cmnc-api-gateway
     restart: unless-stopped
     environment:
@@ -369,8 +371,6 @@ services:
       CMNC_API_GATEWAY_VEYON_SERVICE_URL: http://cmnc-veyon-service:8008
     ports:
       - "127.0.0.1:${CMNC_API_GATEWAY_PORT:-8000}:8000"
-    volumes:
-      - ../.build-info.json:/app/.build-info.json:ro
     depends_on:
       cmnc-auth-service:
         condition: service_healthy
@@ -393,6 +393,7 @@ services:
       context: ..
       dockerfile: apps/cmnc-web/Dockerfile
       args:
+        CMNC_BUILD_INFO: '${CMNC_BUILD_INFO:-}'
         VITE_API_BASE_URL: ${CMNC_WEB_API_BASE_URL:-}
         VITE_FULL_FRAME_REFRESH_INTERVAL_MS: ${CMNC_WEB_FULL_FRAME_REFRESH_INTERVAL_MS:-5000}
         VITE_THUMBNAIL_REFRESH_INTERVAL_MS: ${CMNC_WEB_THUMBNAIL_REFRESH_INTERVAL_MS:-1000}

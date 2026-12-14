@@ -101,6 +101,7 @@ export type LoginResponse = {
 };
 
 export type BuildInfo = {
+    git_commit?: string;
     git_commit_count: number;
     compose_build_number: number;
     version: string;
@@ -285,8 +286,15 @@ export function getCurrentPrincipal(): Promise<CurrentPrincipal> {
     return request<CurrentPrincipal>("/api/me");
 }
 
-export function getBuildInfo(): Promise<BuildInfo> {
-    return request<BuildInfo>("/api/build-info");
+export function getWebBuildInfo(): BuildInfo | null {
+    const embedded: string | undefined = import.meta.env.VITE_BUILD_INFO;
+    if (!embedded) return null;
+
+    try {
+        return JSON.parse(embedded) as BuildInfo;
+    } catch {
+        return null;
+    }
 }
 
 export type CurrentAccountUpdateRequest = {

@@ -19,7 +19,6 @@ import {
     deleteObservedDevice,
     extractErrorDetail,
     type AdminRouter,
-    type BuildInfo,
     type Classroom,
     type ClassroomDashboard,
     type CurrentPrincipal,
@@ -30,7 +29,7 @@ import {
     getClassroomDashboard,
     getClassrooms,
     deleteClassroom,
-    getBuildInfo,
+    getWebBuildInfo,
     getCurrentPrincipal,
     login,
     onAuthenticationRequired,
@@ -81,6 +80,8 @@ import {
 
 type AppPage = "dashboard" | "account" | "access" | "maintenance" | "routers" | "settings";
 
+const buildInfo = getWebBuildInfo();
+
 export function App() {
     const notify = useNotify();
     const [principal, setPrincipal] = useState<CurrentPrincipal | null>(null);
@@ -96,7 +97,6 @@ export function App() {
     const [authBusy, setAuthBusy] = useState(false);
     const [authError, setAuthError] = useState<string | null>(null);
     const [currentPage, setCurrentPage] = useState<AppPage>("dashboard");
-    const [buildInfo, setBuildInfo] = useState<BuildInfo | null>(null);
 
     const [classrooms, setClassrooms] = useState<Classroom[]>([]);
     const [routers, setRouters] = useState<AdminRouter[]>([]);
@@ -171,30 +171,6 @@ export function App() {
         }
 
         void restoreSession();
-
-        return () => {
-            cancelled = true;
-        };
-    }, []);
-
-    useEffect(() => {
-        let cancelled = false;
-
-        async function loadBuildInfo() {
-            try {
-                const data = await getBuildInfo();
-
-                if (!cancelled) {
-                    setBuildInfo(data);
-                }
-            } catch {
-                if (!cancelled) {
-                    setBuildInfo(null);
-                }
-            }
-        }
-
-        void loadBuildInfo();
 
         return () => {
             cancelled = true;
