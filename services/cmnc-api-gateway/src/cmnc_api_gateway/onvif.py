@@ -91,9 +91,15 @@ class MediaStream:
     namespace: str
     path: str
     token: str
+    resolution: str | None
 
-    def profile(self) -> dict[str, str]:
-        return {"namespace": self.namespace, "path": self.path, "token": self.token}
+    def profile(self) -> dict[str, str | None]:
+        return {
+            "namespace": self.namespace,
+            "path": self.path,
+            "token": self.token,
+            "resolution": self.resolution,
+        }
 
 
 ONVIF_ERRORS = (httpx.HTTPError, ET.ParseError, ValueError, OnvifError)
@@ -178,7 +184,9 @@ async def discover(settings: OnvifConnection) -> tuple[MediaStream, MediaStream 
                     try:
                         result = await request(path, ns, "GetStreamUri", stream_fields)
                         url = rtsp_on_camera(value(result, "Uri"), settings)
-                        return MediaStream(url, ns, path, profile.attrib["token"])
+                        width, height = profile_dimensions(profile)
+                        resolution = f"{width}×{height}" if width and height else None
+                        return MediaStream(url, ns, path, profile.attrib["token"], resolution)
                     except ONVIF_ERRORS:
                         return None
 
@@ -202,14 +210,23 @@ def media_path(url: str) -> str:
     return urlunsplit(("", "", parsed.path, parsed.query, ""))
 
 
-def profile_rank(profile: ET.Element) -> tuple[int, int]:
+def profile_dimensions(profile: ET.Element) -> tuple[int, int]:
     resolution = next(elements(profile, "Resolution"), None)
+    if resolution is not None:
+        try:
+            return max(0, int(value(resolution, "Width"))), max(0, int(value(resolution, "Height")))
+        except ValueError:
+            pass
+    return 0, 0
+
+
+def profile_rank(profile: ET.Element) -> tuple[int, int]:
+    width, height = profile_dimensions(profile)
     try:
-        area = int(value(resolution, "Width")) * int(value(resolution, "Height")) if resolution is not None else 0
         bitrate = int(value(profile, "BitrateLimit") or 0)
-        return area, bitrate
     except ValueError:
-        return 0, 0
+        bitrate = 0
+    return width * height, bitrate
 
 
 def rtsp_on_camera(uri: str, settings: OnvifConnection) -> str:
@@ -274,17 +291,37 @@ async def prepare_camera_payload(payload: dict, existing: dict | None = None) ->
         raise HTTPException(422, "Проверьте адрес, порт и учётные данные ONVIF.") from None
     metadata = settings.model_dump(exclude={"password"})
     data = {**payload, "onvif": metadata}
-    if existing and existing.get("onvif") and connection_fields(existing["onvif"]) == metadata and not settings.password.get_secret_value():
-        data["onvif"] = existing["onvif"]
-        data.pop("rtsp_main_stream", None)
-        data.pop("rtsp_sub_stream", None)
-        return data
+    preserved = None
+    existing_onvif = existing.get("onvif") if existing else None
+    if existing_onvif and connection_fields(existing_onvif) == metadata and not settings.password.get_secret_value():
+        preserved = {**data, "onvif": existing_onvif}
+        preserved.pop("rtsp_main_stream", None)
+        preserved.pop("rtsp_sub_stream", None)
+        profiles = existing_onvif.get("profiles") or {}
+        if profiles and all("resolution" in profile for profile in profiles.values()):
+            return preserved
+        stored_url = existing.get("rtsp_main_stream") or existing.get("rtsp_sub_stream")
+        if not stored_url:
+            return preserved
+        password = unquote(urlsplit(stored_url).password or "")
+        settings = OnvifConnection(**metadata, password=password)
 
     try:
         async with asyncio.timeout(15):
             main, sub = await discover(settings)
-    except (TimeoutError, httpx.HTTPError, ValueError, ET.ParseError, OnvifError):
+    except ONVIF_ERRORS + (TimeoutError,):
+        if preserved is not None:
+            return preserved
         raise HTTPException(422, "Не удалось получить потоки ONVIF. Проверьте адрес, порт, доступность камеры и учётные данные.") from None
+    if preserved is not None:
+        discovered = {stream.url: stream.profile() for stream in (main, sub) if stream}
+        profiles = dict(existing_onvif.get("profiles") or {})
+        for quality in ("main", "sub"):
+            stream_url = existing.get(f"rtsp_{quality}_stream")
+            if stream_url in discovered:
+                profiles[quality] = discovered[stream_url]
+        return {**preserved, "onvif": {**existing_onvif, "profiles": profiles}}
+
     profiles = {"main": main.profile()}
     if sub:
         profiles["sub"] = sub.profile()

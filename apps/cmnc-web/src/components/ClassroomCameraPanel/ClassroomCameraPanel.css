@@ -41,7 +41,8 @@
     font-size: 14px;
 }
 
-.classroom-camera-panel__quality-select select {
+.classroom-camera-panel__quality-select select,
+.classroom-camera-panel__quality-button {
     min-width: 100px;
     padding: 8px 10px;
     border: 1px solid #334155;
@@ -51,7 +52,20 @@
     font: inherit;
 }
 
-.classroom-camera-panel__quality-select select:disabled {
+.classroom-camera-panel__quality-button {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.classroom-camera-panel__quality-button[aria-pressed="true"] {
+    border-color: #3b82f6;
+}
+
+.classroom-camera-panel__quality-select select:disabled,
+.classroom-camera-panel__quality-button:disabled {
     opacity: 0.7;
     cursor: not-allowed;
 }

@@ -50,12 +50,20 @@ def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypa
     assert result["rtsp_main_stream"] == "rtsp://user:test%40pass@camera.local:554/high"
     assert result["rtsp_sub_stream"] == "rtsp://user:test%40pass@camera.local:554/low"
     assert result["default_quality"] == "sub"
+    assert result["onvif"]["profiles"]["main"]["resolution"] == "1920×1080"
+    assert result["onvif"]["profiles"]["sub"]["resolution"] == "640×360"
     public = onvif.public_camera(result)
     assert public["rtsp_main_stream"] is None and public["rtsp_sub_stream"] is None
     assert public["qualities"] == ["main", "sub"]
     assert public["onvif"] == {"host": "camera.local", "port": 8088, "username": "user"}
     edit = {"name": "Renamed", "onvif": {**public["onvif"], "password": ""}}
     assert asyncio.run(onvif.prepare_camera_payload(edit, result)) == {"name": "Renamed", "onvif": result["onvif"]}
+
+    older_camera = {**result, "onvif": public["onvif"], "default_quality": "main"}
+    assert asyncio.run(onvif.prepare_camera_payload(edit, older_camera)) == {
+        "name": "Renamed",
+        "onvif": result["onvif"],
+    }
 
     asyncio.run(onvif.request_keyframe(result["onvif"], "sub", result["rtsp_sub_stream"]))
     asyncio.run(onvif.request_keyframe(public["onvif"], "main", result["rtsp_main_stream"]))

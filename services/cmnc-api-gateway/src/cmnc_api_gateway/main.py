@@ -279,11 +279,19 @@ def get_camera_info(camera: dict[str, Any]) -> dict[str, Any]:
     if default_quality not in qualities and qualities:
         default_quality = "sub" if "sub" in qualities else qualities[0]
 
+    profiles = (camera.get("onvif") or {}).get("profiles") or {}
+    resolutions = {
+        quality: resolution
+        for quality in qualities
+        if isinstance(resolution := profiles.get(quality, {}).get("resolution"), str)
+    }
+
     return {
         "id": camera.get("id"),
         "name": camera.get("name") or "Камера",
         "enabled": bool(camera.get("is_enabled") and qualities),
         "qualities": qualities,
+        "quality_resolutions": resolutions,
         "default_quality": default_quality or "sub",
     }
 

@@ -60,6 +60,7 @@ export type ClassroomCamera = {
     name: string;
     enabled: boolean;
     qualities: CameraQuality[];
+    quality_resolutions?: Partial<Record<CameraQuality, string>>;
     default_quality: CameraQuality;
 };
 

@@ -400,6 +400,8 @@ export function ClassroomCameraPanel({
     }
 
     const canSelectQuality = camera.qualities.length > 1 && !busy;
+    const resolutions = camera.quality_resolutions;
+    const hasResolutions = resolutions && camera.qualities.some((quality) => resolutions[quality]);
 
     function togglePanel() {
         setError(null);
@@ -482,7 +484,26 @@ export function ClassroomCameraPanel({
                             />
                             <div className="classroom-camera-panel__controls">
                                 <div>
-                                    {camera.qualities.length > 1 && (
+                                    {hasResolutions ? (
+                                        <div className="classroom-camera-panel__quality-select" role="group" aria-label="Качество">
+                                            <span aria-hidden="true">Качество</span>
+                                            {camera.qualities.map((quality) => (
+                                                <button
+                                                    key={quality}
+                                                    type="button"
+                                                    className="classroom-camera-panel__quality-button"
+                                                    aria-pressed={quality === selectedQuality}
+                                                    disabled={busy}
+                                                    onClick={() => handleQualityChange(quality)}
+                                                >
+                                                    {quality === "main" ? "Высокое" : "Низкое"}
+                                                    {resolutions[quality] && (
+                                                        <span className="device-fps">{resolutions[quality]}</span>
+                                                    )}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ) : camera.qualities.length > 1 && (
                                         <label className="classroom-camera-panel__quality-select">
                                             <span>Качество</span>
                                             <select
