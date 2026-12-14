@@ -107,6 +107,7 @@ export function ClassroomCameraPanel({
 
     const [sessionVersion, setSessionVersion] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
+    const [fps, setFps] = useState(0);
     const [isMuted, setIsMuted] = useState(true);
     const [selectedQuality, setSelectedQuality] = useState<CameraQuality | null>(
         defaultQuality,
@@ -133,6 +134,7 @@ export function ClassroomCameraPanel({
         let createdSessionId: string | null = null;
 
         async function openSession() {
+            setFps(0);
             if (!isOpen || selectedQuality === null || camera.id === null) {
                 setSession(null);
                 setBusy(false);
@@ -371,6 +373,28 @@ export function ClassroomCameraPanel({
         };
     }, [streamUrl]);
 
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!isOpen || !streamUrl || !video?.getVideoPlaybackQuality) {
+            return;
+        }
+
+        const presentedFrames = () => {
+            const {totalVideoFrames, droppedVideoFrames} = video.getVideoPlaybackQuality();
+            return totalVideoFrames - droppedVideoFrames;
+        };
+        let previousFrames = presentedFrames();
+        let measuredAt = performance.now();
+        const timer = window.setInterval(() => {
+            const now = performance.now();
+            const frames = presentedFrames();
+            setFps(Math.round(Math.max(0, frames - previousFrames) * 1000 / (now - measuredAt)));
+            previousFrames = frames;
+            measuredAt = now;
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [isOpen, streamUrl]);
+
     if (!camera.enabled || camera.id === null || selectedQuality === null) {
         return null;
     }
@@ -434,10 +458,12 @@ export function ClassroomCameraPanel({
             <button
                 type="button"
                 className="classroom-camera-panel__summary"
+                aria-expanded={isOpen}
                 onClick={togglePanel}
             >
                 <span>{isOpen ? "▼" : "▶"}</span>
                 <span>Камера: {camera.name}</span>
+                {isOpen && <span className="device-fps">({fps} FPS)</span>}
             </button>
 
             {isOpen && (

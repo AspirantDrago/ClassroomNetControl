@@ -24,6 +24,8 @@ button {
     color: #9ca3af;
 }
 
+.device-fps { color: #35373b; }
+
 .primary-button,
 .secondary-button,
 .success-button,
