@@ -12,12 +12,14 @@ import {
     getClassroomCameraResolutions,
 } from "../../api";
 import { CameraInformationDialog } from "./CameraInformationDialog";
+import { CameraPtzControls } from "./CameraPtzControls";
 import "./ClassroomCameraPanel.css";
 
 type ClassroomCameraPanelProps = {
     classroomId: number;
     camera: ClassroomCamera;
     canViewInformation?: boolean;
+    canControlOnvif?: boolean;
 };
 
 const ACCESS_TOKEN_STORAGE_KEY = "cmnc_access_token";
@@ -64,7 +66,7 @@ function getAuthToken(): string | null {
     return window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
 }
 
-function requestFullscreen(element: HTMLElement): Promise<void> | void {
+function requestFullscreen(element: HTMLElement, video?: HTMLVideoElement): Promise<void> | void {
     const fullscreenElement = element as HTMLElement & {
         webkitRequestFullscreen?: () => Promise<void> | void;
         msRequestFullscreen?: () => Promise<void> | void;
@@ -82,15 +84,19 @@ function requestFullscreen(element: HTMLElement): Promise<void> | void {
         return fullscreenElement.msRequestFullscreen();
     }
 
-    return undefined;
+    const nativeVideo = video as (HTMLVideoElement & {webkitEnterFullscreen?: () => void}) | undefined;
+    return nativeVideo?.webkitEnterFullscreen?.();
 }
 
 export function ClassroomCameraPanel({
     classroomId,
     camera,
     canViewInformation = false,
+    canControlOnvif = false,
 }: ClassroomCameraPanelProps) {
     const videoRef = useRef<HTMLVideoElement | null>(null);
+    const stageRef = useRef<HTMLDivElement>(null);
+    const showPtz = camera.onvif && canControlOnvif;
     const isMutedRef = useRef(true);
 
     const defaultQuality = useMemo<CameraQuality | null>(() => {
@@ -497,7 +503,7 @@ export function ClassroomCameraPanel({
             return;
         }
 
-        const fullscreenResult = requestFullscreen(video);
+        const fullscreenResult = requestFullscreen(showPtz && stageRef.current ? stageRef.current : video, video);
 
         if (fullscreenResult instanceof Promise) {
             fullscreenResult.catch((err: unknown) => {
@@ -547,15 +553,26 @@ export function ClassroomCameraPanel({
                     {error && <pre className="classroom-camera-panel__error">{error}</pre>}
                     {streamUrl ? (
                         <div className="classroom-camera-panel__player">
-                            <video
-                                ref={videoRef}
-                                className="classroom-camera-panel__video"
-                                muted={isMuted}
-                                autoPlay
-                                playsInline
-                                disablePictureInPicture
-                                onContextMenu={(event) => event.preventDefault()}
-                            />
+                            <div className="classroom-camera-panel__stage" ref={stageRef} tabIndex={showPtz ? 0 : undefined}>
+                                <video
+                                    ref={videoRef}
+                                    className="classroom-camera-panel__video"
+                                    muted={isMuted}
+                                    autoPlay
+                                    playsInline
+                                    disablePictureInPicture
+                                    onContextMenu={(event) => event.preventDefault()}
+                                />
+                                {showPtz && session && (
+                                    <CameraPtzControls
+                                        key={session.quality}
+                                        classroomId={classroomId}
+                                        cameraId={camera.id}
+                                        quality={session.quality}
+                                        stageRef={stageRef}
+                                    />
+                                )}
+                            </div>
                             <div className="classroom-camera-panel__controls">
                                 <div>
                                     {hasResolutions ? (

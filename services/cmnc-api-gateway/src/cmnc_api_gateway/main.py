@@ -17,12 +17,14 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from cmnc_api_gateway.onvif import (
+    ONVIF_ERRORS,
     discover_camera_resolutions,
     prepare_camera_payload,
     public_camera,
     request_keyframe,
 )
 from cmnc_api_gateway.onvif_info import collect_camera_info
+from cmnc_api_gateway.onvif_control import CameraAction, UnsupportedControl, camera_control
 from cmnc_api_gateway.wake_on_lan import check_wol_capability, send_wol_packets
 from cmnc_api_gateway.clients import ServiceClient
 from cmnc_api_gateway.schemas import (
@@ -2829,6 +2831,65 @@ async def create_camera_session_response(
         "expires_in_seconds": data.get("expires_in_seconds"),
     }
 
+
+
+class OnvifCameraActionRequest(BaseModel):
+    quality: Literal["main", "sub"]
+    action: CameraAction
+    light_on: bool | None = None
+
+
+async def run_onvif_camera_control(
+    classroom_id: int,
+    camera_id: int,
+    principal: PrincipalResponse,
+    quality: str,
+    action: CameraAction | None = None,
+    light_on: bool | None = None,
+) -> JSONResponse:
+    if is_workstation_principal(principal):
+        raise HTTPException(status_code=403, detail="Управление камерой доступно учётным записям пользователей.")
+    await ensure_classroom_access(principal, classroom_id)
+    camera = await get_camera_or_404(classroom_id, camera_id)
+    if not camera.get("is_enabled") or not camera.get("onvif"):
+        raise HTTPException(status_code=404, detail="Камера ONVIF не найдена.")
+    if quality not in get_camera_qualities(camera):
+        raise HTTPException(status_code=422, detail="Поток камеры недоступен.")
+    if action == "light" and light_on is None:
+        raise HTTPException(status_code=422, detail="Укажите состояние подсветки.")
+    try:
+        info = await camera_control(camera, quality, action, light_on)
+    except UnsupportedControl:
+        raise HTTPException(status_code=409, detail="Камера не поддерживает это действие.") from None
+    except ONVIF_ERRORS + (TimeoutError,):
+        raise HTTPException(status_code=502, detail="Камера не ответила или отклонила команду ONVIF.") from None
+    return JSONResponse(info, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/classrooms/{classroom_id}/cameras/{camera_id}/control")
+async def get_onvif_camera_controls(
+    classroom_id: int,
+    camera_id: int,
+    quality: Literal["main", "sub"],
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> JSONResponse:
+    principal = await get_current_principal(request, authorization)
+    return await run_onvif_camera_control(classroom_id, camera_id, principal, quality)
+
+
+@app.post("/api/classrooms/{classroom_id}/cameras/{camera_id}/control")
+async def send_onvif_camera_control(
+    classroom_id: int,
+    camera_id: int,
+    payload: OnvifCameraActionRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> JSONResponse:
+    principal = await get_current_principal(request, authorization)
+    return await run_onvif_camera_control(
+        classroom_id, camera_id, principal, payload.quality, payload.action, payload.light_on,
+    )
 
 
 @app.get("/api/classrooms/{classroom_id}/cameras/{camera_id}/info")

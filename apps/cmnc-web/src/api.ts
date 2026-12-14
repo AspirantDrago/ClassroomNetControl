@@ -372,6 +372,28 @@ export function createClassroomCameraSession(
     );
 }
 
+export type CameraControlAction = "up" | "down" | "left" | "right" | "zoom_in" | "zoom_out" | "home" | "save_home" | "light";
+
+export type CameraControls = {
+    pan_tilt: boolean;
+    zoom: boolean;
+    home: boolean;
+    save_home: boolean;
+    light: boolean;
+    light_on: boolean | null;
+};
+
+export function getCameraControls(classroomId: number, cameraId: number, quality: CameraQuality, signal: AbortSignal) {
+    return request<CameraControls>(`/api/classrooms/${classroomId}/cameras/${cameraId}/control?quality=${quality}`, {signal});
+}
+
+export function sendCameraControl(classroomId: number, cameraId: number, quality: CameraQuality, action: CameraControlAction, lightOn?: boolean) {
+    return request<CameraControls>(`/api/classrooms/${classroomId}/cameras/${cameraId}/control`, {
+        method: "POST",
+        body: JSON.stringify({quality, action, light_on: lightOn}),
+    });
+}
+
 export type CameraInformation = {
     sections: {
         name: string;

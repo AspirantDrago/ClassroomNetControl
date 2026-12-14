@@ -245,3 +245,89 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+.classroom-camera-panel__stage {
+    position: relative;
+    min-width: 0;
+}
+
+.classroom-camera-panel__stage:fullscreen {
+    background: #020617;
+}
+
+.classroom-camera-panel__stage:fullscreen .classroom-camera-panel__video {
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    object-fit: contain;
+}
+
+.classroom-camera-ptz {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: grid;
+    justify-items: end;
+    gap: 6px;
+    max-width: calc(100% - 24px);
+    pointer-events: none;
+}
+
+.classroom-camera-ptz__grid {
+    display: grid;
+    grid-template-areas:
+        ". up ."
+        "left home right"
+        ". down ."
+        "zoom_out . zoom_in"
+        ". light .";
+    grid-template-columns: repeat(3, 35px);
+    gap: 3px;
+    padding: 5px;
+    border: 1px solid #64748b;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, .78);
+    pointer-events: auto;
+}
+
+.classroom-camera-ptz__grid button {
+    display: grid;
+    place-items: center;
+    width: 35px;
+    height: 35px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #e2e8f0;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.classroom-camera-ptz__grid button:hover,
+.classroom-camera-ptz__grid button:focus-visible {
+    background: #334155;
+}
+
+.classroom-camera-ptz__grid button[aria-pressed="true"] {
+    color: #fde68a;
+}
+
+.classroom-camera-ptz__up { grid-area: up; }
+.classroom-camera-ptz__down { grid-area: down; }
+.classroom-camera-ptz__left { grid-area: left; }
+.classroom-camera-ptz__right { grid-area: right; }
+.classroom-camera-ptz__home { grid-area: home; user-select: none; }
+.classroom-camera-ptz__zoom_out { grid-area: zoom_out; }
+.classroom-camera-ptz__zoom_in { grid-area: zoom_in; }
+.classroom-camera-ptz__light { grid-area: light; }
+
+.classroom-camera-ptz__message {
+    margin: 0;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: #0f172a;
+    color: #f1f5f9;
+    font-size: 13px;
+}
