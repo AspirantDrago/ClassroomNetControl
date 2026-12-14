@@ -22,7 +22,7 @@
     cursor: pointer;
 }
 
-.classroom-camera-panel__summary:hover {
+.classroom-camera-panel__header:hover {
     background: rgba(148, 163, 184, 0.08);
 }
 
@@ -140,6 +140,7 @@
 }
 
 .classroom-camera-panel__header {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -152,7 +153,16 @@
     padding-right: 4px;
 }
 
+/* The disclosure button covers the row without wrapping the separate information button. */
+.classroom-camera-panel__summary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
 .classroom-camera-panel__information {
+    position: relative;
+    z-index: 1;
     display: inline-grid;
     place-items: center;
     flex: none;
