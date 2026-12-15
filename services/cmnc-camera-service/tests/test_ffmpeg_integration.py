@@ -1,6 +1,8 @@
 import json, subprocess, tempfile, shutil, unittest
 from pathlib import Path
 from datetime import datetime, timezone
+from unittest.mock import patch
+
 from cmnc_camera_service import main as camera
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "native FFmpeg required")
@@ -26,3 +28,41 @@ class NativeHlsTests(unittest.TestCase):
                 assert created and not(seen&created)
                 seen.update(created)
             assert '#EXT-X-DISCONTINUITY' in playlist
+
+    def test_fractional_segment_time(self):
+        with tempfile.TemporaryDirectory(prefix="cmnc-fractional-hls-") as folder:
+            stream = camera.SharedCameraStream(
+                id="test",
+                key="test",
+                rtsp_url="rtsp://unused.invalid",
+                quality="sub",
+                hls_dir=Path(folder),
+                created_at=datetime.now(timezone.utc),
+            )
+            with patch.dict("os.environ", {"CMNC_CAMERA_HLS_TIME_SECONDS": "0.5"}):
+                settings = type(camera.settings)(video_mode="h264", audio_mode="none", transcode_fps=25)
+            with patch.object(camera, "settings", settings):
+                command = camera.build_ffmpeg_command(stream)
+
+            self.assertEqual(command[command.index("-hls_time") + 1], "0.5")
+            self.assertEqual(command[command.index("-g") + 1], "13")
+            source = [
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                "-i", "testsrc2=size=160x90:rate=25:duration=4",
+            ]
+            result = subprocess.run(
+                source + command[command.index("-i") + 2:],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            playlist = (Path(folder) / "index.m3u8").read_text()
+            durations = [
+                float(line.removeprefix("#EXTINF:").split(",")[0])
+                for line in playlist.splitlines()
+                if line.startswith("#EXTINF:")
+            ]
+            self.assertGreaterEqual(len(durations), 5, playlist)
+            self.assertIn("#EXT-X-TARGETDURATION:1", playlist)
+            self.assertTrue(all(0.44 <= duration <= 0.56 for duration in durations), durations)

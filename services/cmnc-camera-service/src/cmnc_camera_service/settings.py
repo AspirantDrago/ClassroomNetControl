@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     stop_timeout_seconds: float = Field(default=5.0, ge=1.0)
 
     hls_root_dir: str = "/tmp/cmnc-camera-hls"
-    hls_time_seconds: int = Field(default=2, ge=1)
+    hls_time_seconds: float = Field(default=2.0, ge=0.5, allow_inf_nan=False)
     hls_list_size: int = Field(default=6, ge=3)
     hls_start_timeout_seconds: float = Field(default=20.0, ge=1.0)
 
