@@ -1,3 +1,5 @@
+from cmnc_contracts.camera_streams import CAMERA_QUALITY_PATTERN
+
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -42,7 +44,7 @@ class ClassroomCameraCreate(BaseModel):
     onvif: dict | None = None
     rtsp_main_stream: str | None = Field(default=None, max_length=4096)
     rtsp_sub_stream: str | None = Field(default=None, max_length=4096)
-    default_quality: str = Field(default="sub", pattern="^(main|sub)$")
+    default_quality: str = Field(default="sub", pattern=CAMERA_QUALITY_PATTERN)
 
 
 class ClassroomCameraUpdate(BaseModel):
@@ -52,7 +54,7 @@ class ClassroomCameraUpdate(BaseModel):
     onvif: dict | None = None
     rtsp_main_stream: str | None = Field(default=None, max_length=4096)
     rtsp_sub_stream: str | None = Field(default=None, max_length=4096)
-    default_quality: str | None = Field(default=None, pattern="^(main|sub)$")
+    default_quality: str | None = Field(default=None, pattern=CAMERA_QUALITY_PATTERN)
 
 
 class ClassroomCameraSourceResponse(BaseModel):

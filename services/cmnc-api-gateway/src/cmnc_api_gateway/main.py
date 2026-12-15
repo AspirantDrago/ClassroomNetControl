@@ -3,21 +3,23 @@ from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 
 import logging
+import re
 import os
 import ipaddress
 import json
 from datetime import datetime, timedelta, timezone
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import uvicorn
-from fastapi import BackgroundTasks, FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from cmnc_api_gateway.onvif import (
     ONVIF_ERRORS,
+    camera_quality_info,
     discover_camera_resolutions,
     prepare_camera_payload,
     public_camera,
@@ -38,6 +40,7 @@ from cmnc_api_gateway.schemas import (
     TokenResponse,
 )
 from cmnc_api_gateway.settings import settings
+from cmnc_contracts.camera_streams import CAMERA_QUALITY_PATTERN
 from cmnc_contracts.permissions import (
     ROLE_ADMIN,
     ROLE_MODERATOR,
@@ -268,42 +271,18 @@ def can_read_classroom_rtsp(principal: PrincipalResponse) -> bool:
 
 
 def get_camera_qualities(camera: dict[str, Any]) -> list[str]:
-    qualities: list[str] = []
-
-    if camera.get("rtsp_main_stream"):
-        qualities.append("main")
-
-    if camera.get("rtsp_sub_stream"):
-        qualities.append("sub")
-
-    return qualities
-
+    return camera_quality_info(camera)["qualities"]
 
 
 def get_camera_info(camera: dict[str, Any]) -> dict[str, Any]:
-    qualities = get_camera_qualities(camera)
-    default_quality = camera.get("default_quality")
-
-    if default_quality not in qualities and qualities:
-        default_quality = "sub" if "sub" in qualities else qualities[0]
-
-    profiles = (camera.get("onvif") or {}).get("profiles") or {}
-    resolutions = {
-        quality: resolution
-        for quality in qualities
-        if isinstance(resolution := profiles.get(quality, {}).get("resolution"), str)
-    }
-
+    info = camera_quality_info(camera)
     return {
+        **info,
         "id": camera.get("id"),
         "name": camera.get("name") or "Камера",
-        "enabled": bool(camera.get("is_enabled") and qualities),
-        "qualities": qualities,
-        "quality_resolutions": resolutions,
+        "enabled": bool(camera.get("is_enabled") and info["qualities"]),
         "onvif": bool(camera.get("onvif")),
-        "default_quality": default_quality or "sub",
     }
-
 
 
 def get_cameras_info(cameras: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -335,8 +314,8 @@ def get_requested_camera_quality(
 
         raise HTTPException(status_code=422, detail="quality is required")
 
-    if raw_quality not in {"main", "sub"}:
-        raise HTTPException(status_code=422, detail="quality must be main or sub")
+    if not isinstance(raw_quality, str) or not re.fullmatch(CAMERA_QUALITY_PATTERN, raw_quality):
+        raise HTTPException(status_code=422, detail="Invalid camera quality")
 
     if raw_quality not in qualities:
         raise HTTPException(status_code=404, detail="Camera stream is not configured")
@@ -2194,6 +2173,49 @@ async def admin_update_classroom_camera(
         ) from exc
 
 
+@app.post("/api/admin/classrooms/{classroom_id}/cameras/test")
+async def admin_test_classroom_camera(
+    classroom_id: int,
+    payload: dict[str, Any],
+    request: Request,
+    camera_id: int | None = None,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    principal = await get_current_principal(request, authorization)
+    require_permission(principal, PERMISSION_CLASSROOMS_MANAGE)
+    await ensure_classroom_access(principal, classroom_id)
+    existing = await get_camera_or_404(classroom_id, camera_id) if camera_id is not None else None
+    prepared = await prepare_camera_payload(payload, existing, force_refresh=True)
+    info = camera_quality_info(prepared)
+    if prepared.get("onvif"):
+        return info
+    if not info["qualities"]:
+        raise HTTPException(status_code=422, detail="Укажите хотя бы один RTSP-поток.")
+
+    quality = info["default_quality"]
+    rtsp_url = prepared.get(f"rtsp_{quality}_stream")
+    if not isinstance(rtsp_url, str) or not rtsp_url.startswith(("rtsp://", "rtsps://")):
+        raise HTTPException(status_code=422, detail="Укажите корректный адрес RTSP.")
+    session_id = None
+    try:
+        session = await camera_client.post_json(
+            "/internal/camera/sessions", json={"rtsp_url": rtsp_url, "quality": quality},
+        )
+        session_id = session.get("session_id") if isinstance(session, dict) else None
+        if not isinstance(session_id, str):
+            raise HTTPException(status_code=502, detail="Сервис камер не вернул тестовую сессию.")
+        await camera_client.get_bytes(f"/internal/camera/sessions/{session_id}/hls/index.m3u8")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=422, detail="Не удалось запустить RTSP-поток выбранного качества.") from None
+    finally:
+        if isinstance(session_id, str):
+            try:
+                await camera_client.post_json(f"/internal/camera/sessions/{session_id}/stop")
+            except httpx.HTTPError:
+                logging.getLogger(__name__).warning("Could not close the temporary camera session")
+    return info
+
+
 @app.delete("/api/admin/classrooms/{classroom_id}/cameras/{camera_id}", status_code=204)
 async def admin_delete_classroom_camera(
     classroom_id: int,
@@ -2834,7 +2856,7 @@ async def create_camera_session_response(
 
 
 class OnvifCameraActionRequest(BaseModel):
-    quality: Literal["main", "sub"]
+    quality: str = Field(pattern=CAMERA_QUALITY_PATTERN)
     action: CameraAction
     light_on: bool | None = None
 
@@ -2875,7 +2897,7 @@ async def run_onvif_camera_control(
 async def get_onvif_camera_controls(
     classroom_id: int,
     camera_id: int,
-    quality: Literal["main", "sub"],
+    quality: Annotated[str, Query(pattern=CAMERA_QUALITY_PATTERN)],
     request: Request,
     authorization: str | None = Header(default=None),
 ) -> JSONResponse:

@@ -16,6 +16,8 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator
 
+from cmnc_contracts.camera_streams import camera_streams
+
 SOAP = "http://www.w3.org/2003/05/soap-envelope"
 DEVICE = "http://www.onvif.org/ver10/device/wsdl"
 MEDIA = "http://www.onvif.org/ver10/media/wsdl"
@@ -133,7 +135,7 @@ async def call(client, settings, path, ns, action, fields=None):
     return result
 
 
-async def discover(settings: OnvifConnection) -> tuple[MediaStream, MediaStream | None]:
+async def discover(settings: OnvifConnection) -> dict[str, MediaStream]:
     device_path = "/onvif/device_service"
     async with camera_client(settings) as client:
         request = partial(call, client, settings)
@@ -168,8 +170,13 @@ async def discover(settings: OnvifConnection) -> tuple[MediaStream, MediaStream 
                     (profile for profile in elements(response, "Profiles") if profile.get("token")),
                     key=profile_rank, reverse=True,
                 )
-                video_profiles = [profile for profile in profiles if profile_rank(profile)[0] > 0]
-                profiles = video_profiles or profiles
+                profiles = [
+                    profile for profile in profiles
+                    if profile_rank(profile)[0] > 0
+                    or any(next(elements(profile, tag), None) is not None
+                           for tag in ("VideoEncoder", "VideoEncoderConfiguration", "VideoSource", "VideoSourceConfiguration"))
+                    or all(next(elements(profile, tag), None) is None for tag in ("AudioEncoder", "AudioEncoderConfiguration"))
+                ]
 
                 async def stream(profile: ET.Element) -> MediaStream | None:
                     def stream_fields(node):
@@ -190,13 +197,26 @@ async def discover(settings: OnvifConnection) -> tuple[MediaStream, MediaStream 
                     except ONVIF_ERRORS:
                         return None
 
-                if profiles:
-                    main = await stream(profiles[0])
-                    sub = await stream(profiles[-1]) if len(profiles) > 1 else None
-                    if main:
-                        return main, sub if sub and sub.url != main.url else None
-                    if sub:
-                        return sub, None
+                semaphore = asyncio.Semaphore(4)
+
+                async def fetch_stream(profile):
+                    async with semaphore:
+                        return await stream(profile)
+
+                discovered = await asyncio.gather(*(fetch_stream(profile) for profile in profiles))
+                unique = {}
+                for item in discovered:
+                    if item is not None:
+                        unique.setdefault(item.url, item)
+                streams = list(unique.values())
+                if streams:
+                    result = {"main": streams[0]}
+                    for item in streams[1:-1]:
+                        quality = "mid_" + hashlib.sha256(item.token.encode()).hexdigest()[:12]
+                        result[quality] = item
+                    if len(streams) > 1:
+                        result["sub"] = streams[-1]
+                    return result
             except ONVIF_ERRORS:
                 continue
     raise OnvifError("Camera has no usable ONVIF video profiles")
@@ -255,11 +275,7 @@ async def discover_camera_resolutions(camera: dict) -> dict[str, str]:
     if not metadata:
         return {}
 
-    urls = {
-        quality: camera[f"rtsp_{quality}_stream"]
-        for quality in ("main", "sub")
-        if camera.get(f"rtsp_{quality}_stream")
-    }
+    urls = camera_streams(camera.get("rtsp_main_stream"), camera.get("rtsp_sub_stream"), metadata)
     if not urls:
         return {}
 
@@ -272,7 +288,7 @@ async def discover_camera_resolutions(camera: dict) -> dict[str, str]:
     except ONVIF_ERRORS + (TimeoutError,):
         return {}
 
-    resolutions = {stream.url: stream.resolution for stream in streams if stream and stream.resolution}
+    resolutions = {stream.url: stream.resolution for stream in streams.values() if stream.resolution}
     return {quality: resolutions[url] for quality, url in urls.items() if url in resolutions}
 
 
@@ -288,7 +304,7 @@ async def request_keyframe(metadata: dict, quality: str, rtsp_url: str) -> None:
             if profile is None:
                 # Cameras saved before profile tokens were stored can still request a frame.
                 streams = await discover(settings)
-                stream = next((stream for stream in streams if stream and stream.url == rtsp_url), None)
+                stream = next((stream for stream in streams.values() if stream.url == rtsp_url), None)
                 if stream is None:
                     return
                 profile = stream.profile()
@@ -307,67 +323,76 @@ async def request_keyframe(metadata: dict, quality: str, rtsp_url: str) -> None:
         return
 
 
-async def prepare_camera_payload(payload: dict, existing: dict | None = None) -> dict:
-    if "onvif" not in payload or payload["onvif"] is None:
-        return payload
+async def prepare_camera_payload(
+    payload: dict, existing: dict | None = None, *, force_refresh: bool = False,
+) -> dict:
+    data = dict(payload)
+    force_refresh = data.pop("refresh_onvif", False) is True or force_refresh
+    if data.get("onvif") is None:
+        return data
 
     try:
-        settings = OnvifConnection.model_validate(payload["onvif"])
+        settings = OnvifConnection.model_validate(data["onvif"])
     except ValidationError:
         raise HTTPException(422, "Проверьте адрес, порт и учётные данные ONVIF.") from None
     metadata = settings.model_dump(exclude={"password"})
-    data = {**payload, "onvif": metadata}
-    preserved = None
     existing_onvif = existing.get("onvif") if existing else None
+    preserved = None
     if existing_onvif and connection_fields(existing_onvif) == metadata and not settings.password.get_secret_value():
         preserved = {**data, "onvif": existing_onvif}
         preserved.pop("rtsp_main_stream", None)
         preserved.pop("rtsp_sub_stream", None)
-        profiles = existing_onvif.get("profiles") or {}
-        if profiles and all("resolution" in profile for profile in profiles.values()):
+        if existing_onvif.get("profiles_complete") and not force_refresh:
             return preserved
         stored_url = existing.get("rtsp_main_stream") or existing.get("rtsp_sub_stream")
-        if not stored_url:
-            return preserved
-        password = unquote(urlsplit(stored_url).password or "")
-        settings = OnvifConnection(**metadata, password=password)
+        if stored_url:
+            settings = OnvifConnection(**metadata, password=unquote(urlsplit(stored_url).password or ""))
 
     try:
         async with asyncio.timeout(15):
-            main, sub = await discover(settings)
+            streams = await discover(settings)
     except ONVIF_ERRORS + (TimeoutError,):
-        if preserved is not None:
+        if preserved is not None and not force_refresh:
             return preserved
         raise HTTPException(422, "Не удалось получить потоки ONVIF. Проверьте адрес, порт, доступность камеры и учётные данные.") from None
-    if preserved is not None:
-        discovered = {stream.url: stream.profile() for stream in (main, sub) if stream}
-        profiles = dict(existing_onvif.get("profiles") or {})
-        for quality in ("main", "sub"):
-            stream_url = existing.get(f"rtsp_{quality}_stream")
-            if stream_url in discovered:
-                profiles[quality] = discovered[stream_url]
-        return {**preserved, "onvif": {**existing_onvif, "profiles": profiles}}
 
-    profiles = {"main": main.profile()}
-    if sub:
-        profiles["sub"] = sub.profile()
+    profiles = {quality: stream.profile() for quality, stream in streams.items()}
+    for quality, stream in streams.items():
+        if quality.startswith("mid_"):
+            profiles[quality]["rtsp_url"] = stream.url
+
+    default = data.get("default_quality") or (existing or {}).get("default_quality")
     return {
         **data,
-        "onvif": {**metadata, "profiles": profiles},
-        "rtsp_main_stream": main.url,
-        "rtsp_sub_stream": sub.url if sub else None,
-        "default_quality": "sub" if sub else "main",
+        "onvif": {**metadata, "profiles": profiles, "profiles_complete": True},
+        "rtsp_main_stream": streams["main"].url,
+        "rtsp_sub_stream": streams["sub"].url if "sub" in streams else None,
+        "default_quality": default if isinstance(default, str) and default in streams else ("sub" if "sub" in streams else "main"),
     }
 
 
+def camera_quality_info(camera: dict) -> dict:
+    onvif = camera.get("onvif")
+    profiles = (onvif or {}).get("profiles") or {}
+    qualities = list(camera_streams(camera.get("rtsp_main_stream"), camera.get("rtsp_sub_stream"), onvif))
+    resolutions = {
+        quality: resolution
+        for quality in qualities
+        if isinstance(resolution := profiles.get(quality, {}).get("resolution"), str)
+    }
+    default = camera.get("default_quality")
+    if default not in qualities:
+        default = "sub" if "sub" in qualities else next(iter(qualities), "sub")
+    return {"qualities": qualities, "quality_resolutions": resolutions, "default_quality": default}
+
+
 def public_camera(camera: dict) -> dict:
+    info = {**camera, **camera_quality_info(camera)}
     if not camera.get("onvif"):
-        return camera
-    qualities = [quality for quality in ("main", "sub") if camera.get(f"rtsp_{quality}_stream")]
+        return info
     return {
-        **camera,
+        **info,
         "onvif": connection_fields(camera["onvif"]),
         "rtsp_main_stream": None,
         "rtsp_sub_stream": None,
-        "qualities": qualities,
     }

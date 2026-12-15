@@ -4,7 +4,8 @@ from xml.etree import ElementTree as ET
 import httpx
 import pytest
 
-from cmnc_api_gateway import onvif
+from cmnc_api_gateway import main, onvif
+from cmnc_contracts.camera_streams import camera_streams
 
 
 @pytest.mark.parametrize("media, use_capabilities", [(onvif.MEDIA, True), (onvif.MEDIA2, False)])
@@ -29,7 +30,7 @@ def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypa
             assert request.url.path == "/onvif/media"
             xml = "".join(
                 f'<Profiles token="{token}"><Resolution><Width>{width}</Width><Height>{height}</Height></Resolution></Profiles>'
-                for token, width, height in [("low", 640, 360), ("high", 1920, 1080)]
+                for token, width, height in [("low", 640, 360), ("mid", 1280, 720), ("high", 1920, 1080), ("clone", 1280, 720)]
             )
         elif action == "SetSynchronizationPoint":
             assert request.url.path == "/onvif/media"
@@ -40,7 +41,7 @@ def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypa
             assert action == "GetStreamUri"
             assert onvif.value(operation, "Protocol") == "RTSP"
             token = onvif.value(operation, "ProfileToken")
-            xml = f"<Uri>rtsp://reported.invalid:554/{token}</Uri>"
+            xml = f"<Uri>rtsp://reported.invalid:554/{'mid' if token == 'clone' else token}</Uri>"
         return httpx.Response(200, text=f"<Response>{xml}</Response>")
 
     client = httpx.AsyncClient
@@ -54,7 +55,13 @@ def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypa
     assert result["onvif"]["profiles"]["sub"]["resolution"] == "640×360"
     public = onvif.public_camera(result)
     assert public["rtsp_main_stream"] is None and public["rtsp_sub_stream"] is None
-    assert public["qualities"] == ["main", "sub"]
+    mid = next(key for key in public["qualities"] if key.startswith("mid_"))
+    assert public["qualities"] == ["main", mid, "sub"]
+    assert public["quality_resolutions"][mid] == "1280×720"
+    assert "test%40pass" not in repr(public)
+    assert "/mid" not in repr(public)
+    assert main.get_requested_camera_quality({"quality": mid}, result) == mid
+    assert camera_streams(result["rtsp_main_stream"], result["rtsp_sub_stream"], result["onvif"])[mid].endswith("/mid")
     assert public["onvif"] == {"host": "camera.local", "port": 8088, "username": "user"}
     edit = {"name": "Renamed", "onvif": {**public["onvif"], "password": ""}}
     assert asyncio.run(onvif.prepare_camera_payload(edit, result)) == {"name": "Renamed", "onvif": result["onvif"]}
@@ -64,11 +71,13 @@ def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypa
         "main": "1920×1080",
         "sub": "640×360",
     }
-    assert asyncio.run(onvif.prepare_camera_payload(edit, older_camera)) == {
-        "name": "Renamed",
-        "onvif": result["onvif"],
-    }
+    refreshed = asyncio.run(onvif.prepare_camera_payload({**edit, "default_quality": mid}, older_camera))
+    assert refreshed["onvif"] == result["onvif"]
+    assert refreshed["default_quality"] == mid
+    assert main.get_requested_camera_quality({}, refreshed) == mid
+    assert main.get_camera_info(refreshed)["qualities"] == ["main", mid, "sub"]
 
     asyncio.run(onvif.request_keyframe(result["onvif"], "sub", result["rtsp_sub_stream"]))
     asyncio.run(onvif.request_keyframe(public["onvif"], "main", result["rtsp_main_stream"]))
-    assert keyframe_tokens == ["low", "high"]
+    asyncio.run(onvif.request_keyframe(result["onvif"], mid, result["onvif"]["profiles"][mid]["rtsp_url"]))
+    assert keyframe_tokens == ["low", "high", "mid"]

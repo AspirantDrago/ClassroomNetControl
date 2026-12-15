@@ -1,3 +1,5 @@
+from cmnc_contracts.camera_streams import CAMERA_QUALITY_PATTERN
+
 from pydantic import BaseModel, Field
 
 
@@ -8,7 +10,7 @@ class HealthResponse(BaseModel):
 
 class CameraSessionCreateRequest(BaseModel):
     rtsp_url: str = Field(min_length=1, max_length=4096)
-    quality: str = Field(pattern="^(main|sub)$")
+    quality: str = Field(pattern=CAMERA_QUALITY_PATTERN)
 
 
 class CameraSessionResponse(BaseModel):

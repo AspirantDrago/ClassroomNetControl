@@ -53,7 +53,7 @@ export type DynamicDevice = {
     raw: Record<string, unknown>;
 };
 
-export type CameraQuality = "main" | "sub";
+export type CameraQuality = "main" | "sub" | `mid_${string}`;
 
 export type ClassroomCamera = {
     id: number | null;
@@ -561,6 +561,7 @@ export type CameraOnvifEndpoint = {host: string; port: number; username: string}
 export type AdminClassroomCamera = {
     onvif?: CameraOnvifEndpoint | null;
     qualities?: CameraQuality[];
+    quality_resolutions?: Partial<Record<CameraQuality, string>>;
     id: number;
     classroom_id: number;
     name: string;
@@ -579,6 +580,7 @@ export type AdminClassroomCameraCreateRequest = {
     rtsp_main_stream?: string | null;
     rtsp_sub_stream?: string | null;
     default_quality?: CameraQuality;
+    refresh_onvif?: boolean;
 };
 
 export type AdminClassroomCameraUpdateRequest = {
@@ -589,7 +591,22 @@ export type AdminClassroomCameraUpdateRequest = {
     rtsp_main_stream?: string | null;
     rtsp_sub_stream?: string | null;
     default_quality?: CameraQuality;
+    refresh_onvif?: boolean;
 };
+
+export type CameraQualityInfo = Pick<ClassroomCamera, "qualities" | "quality_resolutions" | "default_quality">;
+
+export function testAdminClassroomCamera(
+    classroomId: number,
+    cameraId: number | undefined,
+    payload: Omit<AdminClassroomCameraCreateRequest, "name" | "sort_order" | "is_enabled">,
+): Promise<CameraQualityInfo> {
+    const query = cameraId === undefined ? "" : `?camera_id=${cameraId}`;
+    return request(`/api/admin/classrooms/${classroomId}/cameras/test${query}`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+    });
+}
 
 export function getAdminClassroomCameras(
     classroomId: number,

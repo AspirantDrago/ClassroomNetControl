@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from cmnc_contracts.events import WanPolicyChangedEvent
 from cmnc_contracts.routing_keys import CLASSROOM_DEVICE_WAN_POLICY_CHANGED
 
+from cmnc_contracts.camera_streams import camera_streams
+
 from cmnc_classroom_service.classroom_deletion import verify_deletion_token
 from cmnc_classroom_service.device_state_timing import get_device_state_times
 from cmnc_classroom_service.user_history import current_users, stop_user_tracking
@@ -125,58 +127,27 @@ def normalize_optional_text(value: str | None) -> str | None:
     return normalized or None
 
 
-def get_camera_qualities(camera: ClassroomCamera) -> list[str]:
-    qualities: list[str] = []
-
-    if camera.rtsp_main_stream:
-        qualities.append("main")
-
-    if camera.rtsp_sub_stream:
-        qualities.append("sub")
-
-    return qualities
-
-
 def ensure_camera_has_valid_streams(
     *,
     rtsp_main_stream: str | None,
     rtsp_sub_stream: str | None,
+    onvif: dict | None,
     default_quality: str,
     is_enabled: bool,
 ) -> str:
-    main = normalize_optional_text(rtsp_main_stream)
-    sub = normalize_optional_text(rtsp_sub_stream)
-
-    if default_quality not in {"main", "sub"}:
-        raise HTTPException(status_code=422, detail="default_quality must be main or sub")
-
-    if is_enabled and main is None and sub is None:
-        raise HTTPException(
-            status_code=422,
-            detail="Enabled camera must have at least one RTSP stream",
-        )
-
-    if default_quality == "sub" and sub is None and main is not None:
-        return "main"
-
-    if default_quality == "main" and main is None and sub is not None:
-        return "sub"
-
-    return default_quality
+    streams = camera_streams(rtsp_main_stream, rtsp_sub_stream, onvif)
+    if is_enabled and not streams:
+        raise HTTPException(status_code=422, detail="Enabled camera must have at least one RTSP stream")
+    if default_quality in streams:
+        return default_quality
+    return "sub" if "sub" in streams else next(iter(streams), "sub")
 
 
 def get_camera_rtsp_stream(camera: ClassroomCamera, quality: str) -> str:
-    if quality == "main":
-        value = camera.rtsp_main_stream
-    elif quality == "sub":
-        value = camera.rtsp_sub_stream
-    else:
-        raise HTTPException(status_code=422, detail="quality must be main or sub")
-
-    if not isinstance(value, str) or not value.strip():
+    streams = camera_streams(camera.rtsp_main_stream, camera.rtsp_sub_stream, camera.onvif)
+    if quality not in streams:
         raise HTTPException(status_code=404, detail="Camera stream is not configured")
-
-    return value.strip()
+    return streams[quality]
 
 
 async def get_camera_or_404(
@@ -229,6 +200,7 @@ async def create_classroom_camera(
     default_quality = ensure_camera_has_valid_streams(
         rtsp_main_stream=rtsp_main_stream,
         rtsp_sub_stream=rtsp_sub_stream,
+        onvif=payload.onvif,
         default_quality=payload.default_quality,
         is_enabled=payload.is_enabled,
     )
@@ -288,6 +260,7 @@ async def update_classroom_camera(
     update_data["default_quality"] = ensure_camera_has_valid_streams(
         rtsp_main_stream=final_main,
         rtsp_sub_stream=final_sub,
+        onvif=update_data.get("onvif", camera.onvif),
         default_quality=final_quality,
         is_enabled=final_enabled,
     )

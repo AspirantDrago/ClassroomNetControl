@@ -13,6 +13,7 @@ import {
 } from "../../api";
 import { CameraInformationDialog } from "./CameraInformationDialog";
 import { CameraPtzControls } from "./CameraPtzControls";
+import { cameraQualityLabel } from "../../config/cameraQuality";
 import "./ClassroomCameraPanel.css";
 
 type ClassroomCameraPanelProps = {
@@ -40,18 +41,6 @@ const CAMERA_HLS_LATENCY = (() => {
 
     return {liveSyncDurationCount, liveMaxLatencyDurationCount};
 })();
-
-function getQualityLabel(quality: CameraQuality): string {
-    if (quality === "main") {
-        return "Основной поток";
-    }
-
-    return "Дополнительный поток";
-}
-
-function isCameraQuality(value: string): value is CameraQuality {
-    return value === "main" || value === "sub";
-}
 
 function getVideoErrorMessage(video: HTMLVideoElement): string {
     const mediaError = video.error;
@@ -476,7 +465,6 @@ export function ClassroomCameraPanel({
 
     const canSelectQuality = camera.qualities.length > 1 && !busy;
     const resolutions = {...playbackResolutions, ...discoveredResolutions, ...camera.quality_resolutions};
-    const hasResolutions = camera.qualities.some((quality) => resolutions[quality]);
 
     function togglePanel() {
         setError(null);
@@ -485,13 +473,11 @@ export function ClassroomCameraPanel({
     }
 
     function handleQualityChange(value: string) {
-        if (!isCameraQuality(value)) {
-            return;
-        }
-
+        const quality = camera.qualities.find((quality) => quality === value);
+        if (!quality) return;
         setError(null);
         setStatus(null);
-        setSelectedQuality(value);
+        setSelectedQuality(quality);
     }
 
     function toggleMute() {
@@ -591,45 +577,17 @@ export function ClassroomCameraPanel({
                             </div>
                             <div className="classroom-camera-panel__controls">
                                 <div>
-                                    {hasResolutions ? (
-                                        <div className="classroom-camera-panel__quality-select" role="group" aria-label="Качество">
-                                            <span aria-hidden="true">Качество</span>
+                                    <label className="classroom-camera-panel__quality-select">
+                                        <span>Качество</span>
+                                        <select value={selectedQuality} disabled={!canSelectQuality}
+                                            onChange={(event) => handleQualityChange(event.target.value)}>
                                             {camera.qualities.map((quality) => (
-                                                <button
-                                                    key={quality}
-                                                    type="button"
-                                                    className="classroom-camera-panel__quality-button"
-                                                    aria-pressed={quality === selectedQuality}
-                                                    disabled={busy}
-                                                    onClick={() => handleQualityChange(quality)}
-                                                >
-                                                    {quality === "main" ? "Высокое" : "Низкое"}
-                                                    {resolutions[quality] && (
-                                                        <span className="device-fps">{resolutions[quality]}</span>
-                                                    )}
-                                                </button>
+                                                <option key={quality} value={quality}>
+                                                    {cameraQualityLabel(quality, resolutions[quality], camera.qualities)}
+                                                </option>
                                             ))}
-                                        </div>
-                                    ) : camera.qualities.length > 1 && (
-                                        <label className="classroom-camera-panel__quality-select">
-                                            <span>Качество</span>
-                                            <select
-                                                value={selectedQuality}
-                                                disabled={!canSelectQuality}
-                                                onChange={(event) =>
-                                                    handleQualityChange(event.target.value)
-                                                }
-                                            >
-                                                {camera.qualities.includes("main") && (
-                                                    <option value="main">Высокое</option>
-                                                )}
-
-                                                {camera.qualities.includes("sub") && (
-                                                    <option value="sub">Низкое</option>
-                                                )}
-                                            </select>
-                                        </label>
-                                    )}
+                                        </select>
+                                    </label>
                                 </div>
 
                                 <div>
@@ -653,7 +611,7 @@ export function ClassroomCameraPanel({
                     ) : (
                         <div className="classroom-camera-panel__placeholder">
                             {busy
-                                ? `Подключение: ${getQualityLabel(selectedQuality)}...`
+                                ? `Подключение: ${cameraQualityLabel(selectedQuality)}...`
                                 : "Видео недоступно."}
                         </div>
                     )}

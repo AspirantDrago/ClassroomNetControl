@@ -4,12 +4,15 @@ import {
     type AdminClassroomCamera,
     type AdminClassroomCameraCreateRequest,
     type CameraQuality,
+    type CameraQualityInfo,
     createAdminClassroomCamera,
     deleteAdminClassroomCamera,
     extractErrorDetail,
     getAdminClassroomCameras,
+    testAdminClassroomCamera,
     updateAdminClassroomCamera,
 } from "../../api";
+import { cameraQualityLabel } from "../../config/cameraQuality";
 import "./ClassroomCamerasAdminPanel.css";
 
 type ClassroomCamerasAdminPanelProps = {
@@ -54,45 +57,67 @@ function parseSortOrder(value: string): number {
     return parsed;
 }
 
-function getQualityLabel(quality: CameraQuality): string {
-    return quality === "main" ? "Высокое" : "Низкое";
-}
-
-function buildPayload(form: CameraFormState): AdminClassroomCameraCreateRequest {
-    const name = form.name.trim();
-
-    if (name === "") {
-        throw new Error("Название камеры обязательно.");
-    }
-
-    const common = {name, sort_order: parseSortOrder(form.sortOrder), is_enabled: form.isEnabled};
+function buildCameraConnection(form: CameraFormState) {
     if (form.protocol === "onvif") {
-        return {...common, onvif: {
-            host: form.onvifHost.trim(),
-            port: Number(form.onvifPort),
-            username: form.onvifUsername,
-            password: form.onvifPassword,
-        }};
-    }
-
-    const rtspMainStream = emptyStringToNull(form.rtspMainStream);
-    const rtspSubStream = emptyStringToNull(form.rtspSubStream);
-
-    if (form.isEnabled && rtspMainStream === null && rtspSubStream === null) {
-        throw new Error("Для включённой камеры нужно указать хотя бы один RTSP-поток.");
+        return {
+            default_quality: form.defaultQuality,
+            onvif: {
+                host: form.onvifHost.trim(),
+                port: Number(form.onvifPort),
+                username: form.onvifUsername,
+                password: form.onvifPassword,
+            },
+        };
     }
 
     return {
-        ...common,
         onvif: null,
-        rtsp_main_stream: rtspMainStream,
-        rtsp_sub_stream: rtspSubStream,
+        rtsp_main_stream: emptyStringToNull(form.rtspMainStream),
+        rtsp_sub_stream: emptyStringToNull(form.rtspSubStream),
         default_quality: form.defaultQuality,
     };
 }
 
+function buildPayload(form: CameraFormState): AdminClassroomCameraCreateRequest {
+    const name = form.name.trim();
+    if (name === "") throw new Error("Название камеры обязательно.");
+
+    const connection = buildCameraConnection(form);
+    if (form.isEnabled && !connection.onvif && !connection.rtsp_main_stream && !connection.rtsp_sub_stream) {
+        throw new Error("Для включённой камеры нужно указать хотя бы один RTSP-поток.");
+    }
+    return {...connection, name, sort_order: parseSortOrder(form.sortOrder), is_enabled: form.isEnabled};
+}
+
+function connectionKey(form: CameraFormState): string {
+    const {default_quality: _, ...connection} = buildCameraConnection(form);
+    return JSON.stringify(connection);
+}
+
+function formQualities(form: CameraFormState, tested?: CameraQualityInfo): CameraQualityInfo {
+    if (tested) return tested;
+
+    if (form.protocol === "onvif") {
+        const saved = form.camera;
+        const endpoint = saved?.onvif;
+        if (endpoint && !form.onvifPassword && endpoint.host.toLowerCase() === form.onvifHost.trim().toLowerCase()
+            && endpoint.port === Number(form.onvifPort) && endpoint.username === form.onvifUsername) {
+            return {qualities: saved.qualities ?? [], quality_resolutions: saved.quality_resolutions, default_quality: saved.default_quality};
+        }
+        return {qualities: [], default_quality: "sub"};
+    }
+
+    const qualities: CameraQuality[] = [];
+    if (form.rtspMainStream.trim()) qualities.push("main");
+    if (form.rtspSubStream.trim()) qualities.push("sub");
+    return {qualities, default_quality: qualities.includes("sub") ? "sub" : "main"};
+}
+
 function getStreamSummary(camera: AdminClassroomCamera): string {
-    if (camera.onvif) return `ONVIF · ${camera.qualities?.join(" + ") || "нет"}`;
+    if (camera.onvif) {
+        const qualities = camera.qualities ?? [];
+        return `ONVIF · ${qualities.map((quality) => cameraQualityLabel(quality, camera.quality_resolutions?.[quality], qualities)).join(", ") || "нет"}`;
+    }
     const streams: string[] = [];
 
     if (camera.rtsp_main_stream) {
@@ -123,6 +148,14 @@ export function ClassroomCamerasAdminPanel({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [form, setForm] = useState<CameraFormState | null>(null);
+    const [tested, setTested] = useState<{key: string; info: CameraQualityInfo} | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
+    const activeTest = form && tested?.key === connectionKey(form) ? tested.info : undefined;
+    const qualityInfo = form ? formQualities(form, activeTest) : undefined;
+    const availableQualities = qualityInfo?.qualities ?? [];
+    const selectedQuality = form && availableQualities.includes(form.defaultQuality)
+        ? form.defaultQuality
+        : qualityInfo?.default_quality;
     const dialogRef = useRef<HTMLDialogElement>(null);
     const formOpen = form !== null;
 
@@ -182,6 +215,8 @@ export function ClassroomCamerasAdminPanel({
 
     function openCreateForm() {
         setError(null);
+        setTested(null);
+        setNotice(null);
         setForm({
             mode: "create",
             camera: null,
@@ -201,6 +236,8 @@ export function ClassroomCamerasAdminPanel({
 
     function openEditForm(camera: AdminClassroomCamera) {
         setError(null);
+        setTested(null);
+        setNotice(null);
         setForm({
             mode: "edit",
             camera,
@@ -224,32 +261,53 @@ export function ClassroomCamerasAdminPanel({
         }
     }
 
-    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-
-        if (form === null) {
-            return;
-        }
-
+    async function testConnection() {
+        if (!form || busy) return;
         setBusy(true);
         setError(null);
-
+        setNotice(null);
+        setTested(null);
         try {
-            const payload = buildPayload(form);
-
-            if (form.mode === "create") {
-                await createAdminClassroomCamera(classroomId, payload);
-            } else if (form.camera !== null) {
-                await updateAdminClassroomCamera(classroomId, form.camera.id, payload);
-            }
-
-            setForm(null);
-            await reloadAfterChange();
+            const info = await testAdminClassroomCamera(classroomId, form.camera?.id, buildCameraConnection(form));
+            setTested({key: connectionKey(form), info});
+            setNotice("Проверка пройдена.");
         } catch (err) {
             setError(extractErrorDetail(err));
         } finally {
             setBusy(false);
         }
+    }
+
+    async function saveCamera(keepOpen: boolean) {
+        if (!form || busy) return;
+        setBusy(true);
+        setError(null);
+        setNotice(null);
+        try {
+            const payload = buildPayload(form);
+            if (availableQualities.length && selectedQuality) payload.default_quality = selectedQuality;
+            if (form.protocol === "onvif" && (keepOpen || activeTest)) payload.refresh_onvif = true;
+            const saved = form.camera
+                ? await updateAdminClassroomCamera(classroomId, form.camera.id, payload)
+                : await createAdminClassroomCamera(classroomId, payload);
+            setCameras((cameras) => [...cameras.filter((camera) => camera.id !== saved.id), saved]);
+            if (keepOpen) {
+                openEditForm(saved);
+                setNotice("Настройки применены.");
+            } else {
+                setForm(null);
+            }
+            await onChanged();
+        } catch (err) {
+            setError(extractErrorDetail(err));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    function handleSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        void saveCamera(false);
     }
 
     async function handleDelete(camera: AdminClassroomCamera) {
@@ -290,156 +348,161 @@ export function ClassroomCamerasAdminPanel({
                 </h4>
             </div>
 
-            <div className="classroom-camera-form-grid">
-                <label>
-                    Название
-                    <input
-                        value={form.name}
-                        onChange={(event) =>
-                            setForm({
-                                ...form,
-                                name: event.target.value,
-                            })
-                        }
-                        placeholder="Камера у доски"
-                    />
-                </label>
+            <fieldset disabled={busy} className="classroom-camera-form__fields">
+                <div className="classroom-camera-form-grid">
+                    <label>
+                        Название
+                        <input
+                            value={form.name}
+                            onChange={(event) =>
+                                setForm({
+                                    ...form,
+                                    name: event.target.value,
+                                })
+                            }
+                            placeholder="Камера у доски"
+                        />
+                    </label>
 
-                <label>
-                    Порядок
-                    <input
-                        type="number"
-                        min="0"
-                        value={form.sortOrder}
-                        onChange={(event) =>
-                            setForm({
-                                ...form,
-                                sortOrder: event.target.value,
-                            })
-                        }
-                        placeholder="10"
-                    />
-                </label>
+                    <label>
+                        Порядок
+                        <input
+                            type="number"
+                            min="0"
+                            value={form.sortOrder}
+                            onChange={(event) =>
+                                setForm({
+                                    ...form,
+                                    sortOrder: event.target.value,
+                                })
+                            }
+                            placeholder="10"
+                        />
+                    </label>
 
-                <div className="classroom-camera-protocol" role="group" aria-labelledby="camera-protocol-label">
-                    <span id="camera-protocol-label">Протокол</span>
-                    <div className="classroom-camera-protocol__options">
-                        {(["rtsp", "onvif"] as const).map((protocol) => (
-                            <button
-                                key={protocol}
-                                type="button"
-                                className={form.protocol === protocol ? "primary-button" : "secondary-button"}
-                                aria-pressed={form.protocol === protocol}
-                                onClick={() => setForm({...form, protocol})}
-                            >
-                                {protocol.toUpperCase()}
-                            </button>
-                        ))}
+                    <div className="classroom-camera-protocol" role="group" aria-labelledby="camera-protocol-label">
+                        <span id="camera-protocol-label">Протокол</span>
+                        <div className="classroom-camera-protocol__options">
+                            {(["rtsp", "onvif"] as const).map((protocol) => (
+                                <button
+                                    key={protocol}
+                                    type="button"
+                                    className={form.protocol === protocol ? "primary-button" : "secondary-button"}
+                                    aria-pressed={form.protocol === protocol}
+                                    onClick={() => setForm({...form, protocol})}
+                                >
+                                    {protocol.toUpperCase()}
+                                </button>
+                            ))}
+                        </div>
                     </div>
-                </div>
-                {form.protocol === "rtsp" && (
                     <label>
                         Качество по умолчанию
                         <select
-                            value={form.defaultQuality}
-                            onChange={(event) =>
-                                setForm({
-                                    ...form,
-                                    defaultQuality: event.target.value as CameraQuality,
-                                })
-                            }
+                            value={availableQualities.length ? selectedQuality : ""}
+                            disabled={!availableQualities.length}
+                            onChange={(event) => {
+                                const quality = availableQualities.find((item) => item === event.target.value);
+                                if (quality) setForm({...form, defaultQuality: quality});
+                            }}
                         >
-                            <option value="sub">Низкое</option>
-                            <option value="main">Высокое</option>
+                            {!availableQualities.length && <option value="">Потоки пока не определены</option>}
+                            {availableQualities.map((quality) => (
+                                <option key={quality} value={quality}>
+                                    {cameraQualityLabel(quality, qualityInfo?.quality_resolutions?.[quality], availableQualities)}
+                                </option>
+                            ))}
                         </select>
                     </label>
+                </div>
+
+                {form.protocol === "rtsp" ? (
+                    <div className="classroom-camera-connection-grid">
+                        <label>
+                            RTSP основной поток
+                            <input
+                                value={form.rtspMainStream}
+                                onChange={(event) =>
+                                    setForm({
+                                        ...form,
+                                        rtspMainStream: event.target.value,
+                                    })
+                                }
+                                placeholder="rtsp://user:password@camera/stream1"
+                            />
+                        </label>
+
+                        <label>
+                            RTSP дополнительный поток
+                            <input
+                                value={form.rtspSubStream}
+                                onChange={(event) =>
+                                    setForm({
+                                        ...form,
+                                        rtspSubStream: event.target.value,
+                                    })
+                                }
+                                placeholder="rtsp://user:password@camera/stream2"
+                            />
+                        </label>
+                    </div>
+                ) : (
+                    <div className="classroom-camera-connection-grid">
+                        <label>
+                            Имя хоста или IP-адрес
+                            <input required value={form.onvifHost}
+                                onChange={event => setForm({...form, onvifHost: event.target.value})}/>
+                        </label>
+                        <label>
+                            Порт
+                            <input required type="number" min="1" max="65535" value={form.onvifPort}
+                                onChange={event => setForm({...form, onvifPort: event.target.value})}/>
+                        </label>
+                        <label>
+                            Логин
+                            <input autoComplete="off" value={form.onvifUsername}
+                                onChange={event => setForm({...form, onvifUsername: event.target.value})}/>
+                        </label>
+                        <label>
+                            Пароль
+                            <input type="password" autoComplete="new-password" value={form.onvifPassword}
+                                placeholder={form.camera?.onvif ? "Оставьте пустым, чтобы сохранить потоки" : undefined}
+                                onChange={event => setForm({...form, onvifPassword: event.target.value})}/>
+                        </label>
+                    </div>
                 )}
-            </div>
 
-            {form.protocol === "rtsp" ? (
-                <div className="classroom-camera-connection-grid">
-                    <label>
-                        RTSP основной поток
-                        <input
-                            value={form.rtspMainStream}
-                            onChange={(event) =>
-                                setForm({
-                                    ...form,
-                                    rtspMainStream: event.target.value,
-                                })
-                            }
-                            placeholder="rtsp://user:password@camera/stream1"
-                        />
-                    </label>
+                <label className="classroom-camera-enabled-checkbox">
+                    <input
+                        type="checkbox"
+                        checked={form.isEnabled}
+                        onChange={(event) =>
+                            setForm({
+                                ...form,
+                                isEnabled: event.target.checked,
+                            })
+                        }
+                    />
+                    <span>Камера включена</span>
+                </label>
 
-                    <label>
-                        RTSP дополнительный поток
-                        <input
-                            value={form.rtspSubStream}
-                            onChange={(event) =>
-                                setForm({
-                                    ...form,
-                                    rtspSubStream: event.target.value,
-                                })
-                            }
-                            placeholder="rtsp://user:password@camera/stream2"
-                        />
-                    </label>
-                </div>
-            ) : (
-                <div className="classroom-camera-connection-grid">
-                    <label>
-                        Имя хоста или IP-адрес
-                        <input required value={form.onvifHost}
-                            onChange={event => setForm({...form, onvifHost: event.target.value})}/>
-                    </label>
-                    <label>
-                        Порт
-                        <input required type="number" min="1" max="65535" value={form.onvifPort}
-                            onChange={event => setForm({...form, onvifPort: event.target.value})}/>
-                    </label>
-                    <label>
-                        Логин
-                        <input autoComplete="off" value={form.onvifUsername}
-                            onChange={event => setForm({...form, onvifUsername: event.target.value})}/>
-                    </label>
-                    <label>
-                        Пароль
-                        <input type="password" autoComplete="new-password" value={form.onvifPassword}
-                            placeholder={form.camera?.onvif ? "Оставьте пустым, чтобы сохранить потоки" : undefined}
-                            onChange={event => setForm({...form, onvifPassword: event.target.value})}/>
-                    </label>
-                </div>
-            )}
-
-            <label className="classroom-camera-enabled-checkbox">
-                <input
-                    type="checkbox"
-                    checked={form.isEnabled}
-                    onChange={(event) =>
-                        setForm({
-                            ...form,
-                            isEnabled: event.target.checked,
-                        })
-                    }
-                />
-                <span>Камера включена</span>
-            </label>
+            </fieldset>
 
             {error && <pre role="alert" className="classroom-cameras-admin-panel__error">{error}</pre>}
+            {notice && <p role="status">{notice}</p>}
 
             <div className="modal-actions classroom-camera-form-actions">
-                <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={busy}
-                    onClick={closeForm}
-                >
+                <button type="button" className="secondary-button" disabled={busy} onClick={() => void testConnection()}>
+                    Тест
+                </button>
+                <button type="button" className="danger-button" disabled={busy} onClick={closeForm}>
                     Отмена
                 </button>
-
-                <button type="submit" className="primary-button" disabled={busy}>
-                    {busy ? "Сохранение..." : form.mode === "create" ? "Создать" : "Сохранить"}
+                <button type="button" className="primary-button" disabled={busy} onClick={() => void saveCamera(true)}>
+                    Применить
+                </button>
+                <button type="submit" className="success-button" disabled={busy}>
+                    {form.mode === "create" ? "Создать" : "Сохранить"}
                 </button>
             </div>
         </form>
@@ -490,7 +553,7 @@ export function ClassroomCamerasAdminPanel({
                                     <td>{camera.sort_order}</td>
                                     <td>{camera.is_enabled ? "Включена" : "Выключена"}</td>
                                     <td>{getStreamSummary(camera)}</td>
-                                    <td>{getQualityLabel(camera.default_quality)}</td>
+                                    <td>{cameraQualityLabel(camera.default_quality, camera.quality_resolutions?.[camera.default_quality], camera.qualities)}</td>
                                     <td>
                                         <div className="classroom-cameras-admin-panel__row-actions">
                                             <button

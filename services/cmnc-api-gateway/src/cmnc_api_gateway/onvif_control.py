@@ -13,6 +13,8 @@ from cmnc_api_gateway.onvif import (
     call, camera_client, connection_fields, elements, media_path, profile_rank, value,
 )
 
+from cmnc_contracts.camera_streams import camera_streams
+
 PTZ = "http://www.onvif.org/ver20/ptz/wsdl"
 DEVICE_PATH = "/onvif/device_service"
 CameraAction = Literal["up", "down", "left", "right", "zoom_in", "zoom_out", "home", "save_home", "light"]
@@ -134,6 +136,8 @@ async def discover_controls(request, profile_metadata: dict, quality: str) -> Co
             continue
         selected = next((profile for profile in profiles if profile.get("token") == stored.get("token")), None)
         if selected is None:
+            if quality.startswith("mid_"):
+                continue
             video_profiles = [profile for profile in profiles if profile_rank(profile)[0] > 0] or profiles
             selected = video_profiles[-1 if quality == "sub" else 0]
         config = find(selected, "PTZ") if namespace == MEDIA2 else find(selected, "PTZConfiguration")
@@ -234,7 +238,8 @@ async def operate(request, target: ControlTarget, action: CameraAction, light_on
 
 
 async def camera_control(camera: dict, quality: str, action: CameraAction | None = None, light_on: bool | None = None) -> dict:
-    source = camera.get(f"rtsp_{quality}_stream") or camera.get("rtsp_main_stream") or camera.get("rtsp_sub_stream") or ""
+    streams = camera_streams(camera.get("rtsp_main_stream"), camera.get("rtsp_sub_stream"), camera["onvif"])
+    source = streams.get(quality) or next(iter(streams.values()), "")
     password = unquote(urlsplit(source).password or "")
     settings = OnvifConnection(**connection_fields(camera["onvif"]), password=password)
     signature = repr((camera["onvif"], camera.get("rtsp_main_stream"), camera.get("rtsp_sub_stream")))
