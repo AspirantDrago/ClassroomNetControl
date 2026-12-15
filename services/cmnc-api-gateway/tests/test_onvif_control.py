@@ -66,10 +66,16 @@ def test_unsupported_control_does_not_send_an_onvif_command():
     request.assert_not_awaited()
 
 
-@pytest.mark.parametrize(("principal_type", "role", "status"), [
-    ("user", "teacher", 200), ("workstation", "workstation", 403),
+@pytest.mark.parametrize(("principal_type", "role", "action", "status", "can_save_home"), [
+    ("user", "teacher", "up", 200, False),
+    ("user", "teacher", "home", 200, False),
+    ("user", "teacher", "save_home", 403, False),
+    ("user", "moderator", "save_home", 403, False),
+    ("user", "admin", "save_home", 200, True),
+    ("user", "superadmin", "save_home", 200, True),
+    ("workstation", "workstation", "up", 403, False),
 ])
-def test_control_checks_classroom_access_and_excludes_workstations(monkeypatch, principal_type, role, status):
+def test_camera_control_permissions(monkeypatch, principal_type, role, action, status, can_save_home):
     async def run():
         principal = PrincipalResponse(
             principal_type=principal_type, id=1, role=role, display_name="Test", classroom_ids=[1], permissions=[],
@@ -78,14 +84,15 @@ def test_control_checks_classroom_access_and_excludes_workstations(monkeypatch, 
         access = AsyncMock()
         monkeypatch.setattr(main, "ensure_classroom_access", access)
         monkeypatch.setattr(main, "get_camera_or_404", AsyncMock(return_value=CAMERA))
-        send = AsyncMock(return_value={"pan_tilt": True})
+        send = AsyncMock(return_value={"pan_tilt": True, "home": True, "save_home": True})
         monkeypatch.setattr(main, "camera_control", send)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as client:
-            response = await client.post("/api/classrooms/1/cameras/15/control", json={"quality": "main", "action": "up"})
+            response = await client.post("/api/classrooms/1/cameras/15/control", json={"quality": "main", "action": action})
         assert response.status_code == status
         if status == 200:
             access.assert_awaited_once_with(principal, 1)
-            send.assert_awaited_once_with(CAMERA, "main", "up", None)
+            send.assert_awaited_once_with(CAMERA, "main", action, None)
+            assert response.json() == {"pan_tilt": True, "home": True, "save_home": can_save_home}
         else:
             access.assert_not_awaited()
             send.assert_not_awaited()

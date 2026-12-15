@@ -2849,6 +2849,9 @@ async def run_onvif_camera_control(
 ) -> JSONResponse:
     if is_workstation_principal(principal):
         raise HTTPException(status_code=403, detail="Управление камерой доступно учётным записям пользователей.")
+    can_save_home = is_administrator(principal)
+    if action == "save_home" and not can_save_home:
+        raise HTTPException(status_code=403, detail="Сохранять домашнюю позицию могут только администраторы.")
     await ensure_classroom_access(principal, classroom_id)
     camera = await get_camera_or_404(classroom_id, camera_id)
     if not camera.get("is_enabled") or not camera.get("onvif"):
@@ -2863,6 +2866,8 @@ async def run_onvif_camera_control(
         raise HTTPException(status_code=409, detail="Камера не поддерживает это действие.") from None
     except ONVIF_ERRORS + (TimeoutError,):
         raise HTTPException(status_code=502, detail="Камера не ответила или отклонила команду ONVIF.") from None
+    if not can_save_home:
+        info = {**info, "save_home": False}
     return JSONResponse(info, headers={"Cache-Control": "no-store"})
 
 
