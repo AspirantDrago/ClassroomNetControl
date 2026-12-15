@@ -8,7 +8,11 @@ dependencies = [
     "uvicorn[standard]==0.55.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
+    "cmnc-contracts",
 ]
+
+[tool.uv.sources]
+cmnc-contracts = { workspace = true }
 
 [project.scripts]
 cmnc-camera-service = "cmnc_camera_service.main:run"

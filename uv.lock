@@ -306,6 +306,7 @@ name = "cmnc-camera-service"
 version = "0.1.0"
 source = { editable = "services/cmnc-camera-service" }
 dependencies = [
+    { name = "cmnc-contracts" },
     { name = "fastapi" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -314,6 +315,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cmnc-contracts", editable = "libs/cmnc-contracts" },
     { name = "fastapi", specifier = "==0.165.1" },
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "pydantic-settings", specifier = "==2.16.4" },
