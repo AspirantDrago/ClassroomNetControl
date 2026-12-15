@@ -23,6 +23,23 @@ type ClassroomCameraPanelProps = {
 };
 
 const ACCESS_TOKEN_STORAGE_KEY = "cmnc_access_token";
+const CAMERA_HLS_LATENCY = (() => {
+    const defaults = {liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 8};
+    const liveSyncDurationCount = Number(
+        import.meta.env.VITE_CAMERA_HLS_LIVE_SYNC_DURATION_COUNT?.trim() || defaults.liveSyncDurationCount,
+    );
+    const liveMaxLatencyDurationCount = Number(
+        import.meta.env.VITE_CAMERA_HLS_LIVE_MAX_LATENCY_DURATION_COUNT?.trim() || defaults.liveMaxLatencyDurationCount,
+    );
+
+    if (!Number.isSafeInteger(liveSyncDurationCount) || liveSyncDurationCount < 1
+        || !Number.isSafeInteger(liveMaxLatencyDurationCount) || liveMaxLatencyDurationCount <= liveSyncDurationCount) {
+        console.warn("Некорректные параметры задержки HLS. Используются 3 и 8.");
+        return defaults;
+    }
+
+    return {liveSyncDurationCount, liveMaxLatencyDurationCount};
+})();
 
 function getQualityLabel(quality: CameraQuality): string {
     if (quality === "main") {
@@ -293,8 +310,7 @@ export function ClassroomCameraPanel({
             hls = new Hls({
                 enableWorker: true,
                 lowLatencyMode: false,
-                liveSyncDurationCount: 3,
-                liveMaxLatencyDurationCount: 8,
+                ...CAMERA_HLS_LATENCY,
                 manifestLoadingMaxRetry: 8,
                 manifestLoadingRetryDelay: 1000,
                 levelLoadingMaxRetry: 8,
