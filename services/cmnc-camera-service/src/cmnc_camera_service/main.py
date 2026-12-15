@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from math import ceil
 from pathlib import Path
 
 import uvicorn
@@ -260,7 +261,7 @@ def build_ffmpeg_command(stream: SharedCameraStream) -> list[str]:
     playlist_path = stream.hls_dir / "index.m3u8"
     segment_path = stream.hls_dir / f"segment_{stream.generation:08d}_%05d.ts"
     fps = settings.transcode_fps
-    keyframe_interval = max(settings.hls_time_seconds * fps, fps)
+    keyframe_interval = ceil(settings.hls_time_seconds * fps)
     video_mode = get_video_mode()
 
     command = [
