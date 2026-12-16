@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     stream_start_timeout_seconds: float = Field(default=15.0, ge=1, le=30)
     ffmpeg_threads: int = Field(default=2, ge=1, le=16)
     ffmpeg_path: str = "ffmpeg"
+    ffprobe_path: str = "ffprobe"
+    stream_mode: Literal["auto", "ffmpeg"] = "auto"
+    probe_timeout_seconds: float = Field(default=5, ge=1, le=8)
     rtsp_transport: str = "tcp"
     rtsp_timeout_seconds: float = Field(default=10.0, ge=1)
     rtsp_reconnect_delay_seconds: float = Field(default=0.5, ge=0.1, le=10)

@@ -8,6 +8,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 
+from cmnc_camera_service.probe import inspect_source
 from cmnc_camera_service.schemas import (
     CameraOffer,
     CameraSessionAccess,
@@ -73,6 +74,7 @@ async def cleanup(client: httpx.AsyncClient) -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with httpx.AsyncClient(trust_env=False) as client:
         app.state.relay_client = client
+        streams.relay = client
         cleanup_task = asyncio.create_task(cleanup(client))
         try:
             yield
@@ -82,6 +84,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 await cleanup_task
             await asyncio.gather(*(close_session(client, session) for session in list(sessions.sessions.values())))
             await streams.collect(shutdown=True)
+            streams.relay = None
 
 
 app = FastAPI(title=settings.service_name, lifespan=lifespan, telemetry={"logs": False})
@@ -102,6 +105,10 @@ async def test_source(payload: CameraSource) -> dict[str, bool]:
     stream, _ = await streams.acquire(source_url(payload))
     try:
         await wait_for_stream(stream.name)
+        if stream.direct_source and await inspect_source(
+            f"{settings.relay_rtsp_url.rstrip('/')}/{stream.playback_name}", transport="tcp",
+        ) is None:
+            raise HTTPException(504, "Камера не начала передавать видео вовремя.")
         return {"ready": True}
     finally:
         streams.release(stream.name)
@@ -134,18 +141,30 @@ async def offer(session_id: str, payload: CameraOffer, request: Request) -> dict
         require_session(session_id, payload.owner)
         if session.relay_location:
             raise HTTPException(409, "WebRTC-соединение уже создано.")
-        sessions.touch(session, minimum_seconds=settings.stream_start_timeout_seconds + 10)
+        sessions.touch(session, minimum_seconds=settings.stream_start_timeout_seconds + 15)
         await wait_for_stream(session.stream_key)
         require_session(session_id, payload.owner)
 
-        path = f"/{session.stream_key}/whep"
+        stream = streams.streams[session.stream_key]
+        path = f"/{stream.playback_name}/whep"
+        timeout = (min(settings.stream_start_timeout_seconds, 12) + 2) if stream.direct_source else 8
         try:
-            response = await client.post(
-                f"{settings.relay_webrtc_url}{path}",
-                content=payload.sdp.encode("utf-8"),
-                headers={"Content-Type": "application/sdp"},
-                timeout=8,
-            )
+            async def negotiate() -> httpx.Response:
+                return await client.post(
+                    f"{settings.relay_webrtc_url}{path}",
+                    content=payload.sdp.encode("utf-8"),
+                    headers={"Content-Type": "application/sdp"},
+                    timeout=timeout,
+                )
+
+            response = await negotiate()
+            if response.status_code in {400, 404} and stream.direct_source:
+                config = await client.get(
+                    f"{settings.relay_api_url}/v3/config/paths/get/{stream.playback_name}", timeout=3,
+                )
+                if config.status_code == 404:
+                    await streams.register_direct(stream)
+                    # The next request can use the restored on-demand path.
             response.raise_for_status()
         except httpx.HTTPError:
             raise HTTPException(502, "Не удалось согласовать WebRTC-поток камеры.") from None
