@@ -125,6 +125,25 @@
     background: #1f2937;
 }
 
+.classroom-camera-panel__link-button {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 42px;
+    min-height: 38px;
+    padding: 6px;
+}
+
+.classroom-camera-panel__link-button svg {
+    width: 20px;
+    height: 20px;
+}
+
+.classroom-camera-panel__link-button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
 .classroom-camera-panel__header {
     position: relative;
     display: flex;

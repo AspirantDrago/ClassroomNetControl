@@ -9,6 +9,7 @@ import ipaddress
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, Field
@@ -19,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from cmnc_api_gateway.onvif import (
     ONVIF_ERRORS,
+    authority,
     camera_quality_info,
     discover_camera_resolutions,
     prepare_camera_payload,
@@ -2917,6 +2919,51 @@ async def send_onvif_camera_control(
     return await run_onvif_camera_control(
         classroom_id, camera_id, principal, payload.quality, payload.action, payload.light_on,
     )
+
+
+def get_camera_web_url(camera: dict[str, Any], rtsp_url: str) -> str:
+    onvif = camera.get("onvif") or {}
+    host = onvif.get("host") or urlsplit(rtsp_url).hostname
+    if not isinstance(host, str) or not re.fullmatch(r"[a-zA-Z0-9._:-]+", host):
+        raise ValueError("Invalid camera host")
+    if ":" in host:
+        host = str(ipaddress.IPv6Address(host))
+    port = onvif.get("port", 80)
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("Invalid camera port")
+    return f"http://{authority(host)}{f':{port}' if port != 80 else ''}/"
+
+
+@app.get("/api/classrooms/{classroom_id}/cameras/{camera_id}/link")
+async def get_classroom_camera_link(
+    classroom_id: int,
+    camera_id: int,
+    quality: Annotated[str, Query(pattern=CAMERA_QUALITY_PATTERN)],
+    kind: Literal["web", "rtsp"],
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> JSONResponse:
+    principal = await get_current_principal(request, authorization)
+    if not is_administrator(principal):
+        raise HTTPException(status_code=403, detail="Ссылки камеры доступны администраторам.")
+    await ensure_classroom_access(principal, classroom_id)
+    camera = await get_camera_or_404(classroom_id, camera_id)
+    if not camera.get("is_enabled") or quality not in get_camera_qualities(camera):
+        raise HTTPException(status_code=404, detail="Выбранный поток камеры недоступен.")
+
+    if kind == "rtsp" or not camera.get("onvif"):
+        source = await get_camera_source(classroom_id, camera_id, quality)
+        rtsp_url = source["rtsp_url"]
+        if not rtsp_url.startswith(("rtsp://", "rtsps://")):
+            raise HTTPException(status_code=422, detail="Камера не имеет корректной RTSP-ссылки.")
+    else:
+        rtsp_url = ""
+
+    try:
+        url = get_camera_web_url(camera, rtsp_url) if kind == "web" else rtsp_url
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Не удалось определить адрес веб-интерфейса камеры.") from None
+    return JSONResponse({"url": url}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/classrooms/{classroom_id}/cameras/{camera_id}/info")

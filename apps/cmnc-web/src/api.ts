@@ -358,6 +358,16 @@ export function allowClassroomWan(classroomId: number): Promise<unknown> {
     });
 }
 
+export function getClassroomCameraLink(
+    classroomId: number,
+    cameraId: number,
+    quality: CameraQuality,
+    kind: "web" | "rtsp",
+): Promise<{url: string}> {
+    const query = new URLSearchParams({quality, kind});
+    return request(`/api/classrooms/${classroomId}/cameras/${cameraId}/link?${query}`, {cache: "no-store"});
+}
+
 export function createClassroomCameraSession(
     classroomId: number,
     cameraId: number,

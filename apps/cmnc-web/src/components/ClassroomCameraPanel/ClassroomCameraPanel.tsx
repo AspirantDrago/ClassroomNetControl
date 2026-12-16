@@ -10,10 +10,13 @@ import {
     extractErrorDetail,
     getCameraStreamUrl,
     getClassroomCameraResolutions,
+    getClassroomCameraLink,
 } from "../../api";
 import { CameraInformationDialog } from "./CameraInformationDialog";
 import { CameraPtzControls } from "./CameraPtzControls";
 import { cameraQualityLabel } from "../../config/cameraQuality";
+import { copyText } from "../../clipboard";
+import { useNotify } from "../Notifications/notificationContext";
 import "./ClassroomCameraPanel.css";
 
 type ClassroomCameraPanelProps = {
@@ -100,6 +103,8 @@ export function ClassroomCameraPanel({
     canViewInformation = false,
     canControlOnvif = false,
 }: ClassroomCameraPanelProps) {
+    const notify = useNotify();
+    const [openingCameraLink, setOpeningCameraLink] = useState(false);
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const stageRef = useRef<HTMLDivElement>(null);
     const showPtz = camera.onvif && canControlOnvif;
@@ -480,6 +485,33 @@ export function ClassroomCameraPanel({
         setSelectedQuality(quality);
     }
 
+    async function useCameraLink(kind: "web" | "rtsp") {
+        if (camera.id === null || selectedQuality === null || openingCameraLink) return;
+        let cameraTab: Window | null = null;
+        setOpeningCameraLink(true);
+        try {
+            if (kind === "web") {
+                cameraTab = window.open("about:blank", "_blank");
+                if (!cameraTab) throw new Error("Браузер заблокировал открытие новой вкладки.");
+                cameraTab.opener = null;
+            }
+
+            const {url} = await getClassroomCameraLink(classroomId, camera.id, selectedQuality, kind);
+            if (cameraTab) {
+                if (!/^https?:\/\//i.test(url)) throw new Error("Некорректный адрес веб-интерфейса камеры.");
+                cameraTab.location.replace(url);
+            } else {
+                await copyText(url, document.body);
+                notify("RTSP-ссылка скопирована.", "success");
+            }
+        } catch (error) {
+            cameraTab?.close();
+            notify(extractErrorDetail(error), "error");
+        } finally {
+            setOpeningCameraLink(false);
+        }
+    }
+
     function toggleMute() {
         const nextMuted = !isMuted;
         isMutedRef.current = nextMuted;
@@ -588,6 +620,27 @@ export function ClassroomCameraPanel({
                                             ))}
                                         </select>
                                     </label>
+                                    {canViewInformation && (
+                                        <>
+                                            <button type="button" className="classroom-camera-panel__control-button classroom-camera-panel__link-button"
+                                                title="Открыть веб-интерфейс камеры" aria-label="Открыть веб-интерфейс камеры"
+                                                disabled={openingCameraLink} onClick={() => void useCameraLink("web")}>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                                                    <circle cx="12" cy="12" r="9" />
+                                                    <ellipse cx="12" cy="12" rx="4" ry="9" />
+                                                    <path d="M3 12h18M5 7.5h14M5 16.5h14" />
+                                                </svg>
+                                            </button>
+                                            <button type="button" className="classroom-camera-panel__control-button classroom-camera-panel__link-button"
+                                                title="Скопировать RTSP-ссылку выбранного потока" aria-label="Скопировать RTSP-ссылку выбранного потока"
+                                                disabled={openingCameraLink} onClick={() => void useCameraLink("rtsp")}>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                                                    <rect x="8" y="8" width="12" height="12" rx="2" />
+                                                    <path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2" />
+                                                </svg>
+                                            </button>
+                                        </>
+                                    )}
                                 </div>
 
                                 <div>
