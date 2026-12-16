@@ -489,7 +489,7 @@ export function ClassroomCamerasAdminPanel({
             </fieldset>
 
             {error && <pre role="alert" className="classroom-cameras-admin-panel__error">{error}</pre>}
-            {notice && <p role="status">{notice}</p>}
+            {notice && <p role="status" className="classroom-cameras-admin-panel__success">{notice}</p>}
 
             <div className="modal-actions classroom-camera-form-actions">
                 <button type="button" className="secondary-button" disabled={busy} onClick={() => void testConnection()}>

@@ -17,6 +17,10 @@
     margin: 0 0 4px;
 }
 
+.classroom-cameras-admin-panel__success {
+    color: #86efac;
+}
+
 .classroom-cameras-admin-panel__error {
     margin: 0 0 12px;
     padding: 10px;
