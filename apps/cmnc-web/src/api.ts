@@ -66,8 +66,6 @@ export type ClassroomCamera = {
 };
 
 export type CameraSessionResponse = {
-    mode: "webrtc";
-    quality: CameraQuality;
     session_id: string;
     expires_in_seconds: number;
 };

@@ -25,7 +25,7 @@ const { chromium } = require(process.env.CMNC_PLAYWRIGHT_MODULE || "playwright")
                     data = {classroom: room, devices: [], dynamic_devices: [],
                         cameras: [{id: 1, name: "Fixture", enabled: true, qualities: ["sub"], default_quality: "sub"}]};
                 } else if (path.endsWith("/cameras/1/session")) {
-                    data = {session_id: `fixture-${++opened}`, mode: "webrtc", quality: "sub", expires_in_seconds: 90};
+                    data = {session_id: `fixture-${++opened}`, expires_in_seconds: 90};
                 } else if (path.endsWith("/offer")) {
                     offers += 1;
                     assert.match(request.postDataJSON().sdp, /a=recvonly/);

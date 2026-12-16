@@ -2797,9 +2797,6 @@ async def create_camera_session_response(
         background_tasks.add_task(request_keyframe, onvif, quality, rtsp_url)
 
     return {
-        "mode": "webrtc",
-        "quality": data.get("quality", quality),
-        "camera_id": camera_id,
         "session_id": session_id,
         "expires_in_seconds": data.get("expires_in_seconds"),
     }
