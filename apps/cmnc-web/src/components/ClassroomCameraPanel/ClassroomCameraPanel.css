@@ -55,11 +55,6 @@
     min-width: 100px;
 }
 
-.classroom-camera-panel__quality-select select:disabled {
-    opacity: 0.7;
-    cursor: not-allowed;
-}
-
 .classroom-camera-panel__error {
     padding: 12px;
     margin: 0;
@@ -70,8 +65,7 @@
     overflow: auto;
 }
 
-.classroom-camera-panel__video,
-.classroom-camera-panel__placeholder {
+.classroom-camera-panel__video {
     width: 100%;
     min-height: 220px;
     border: 1px solid #334155;
@@ -84,21 +78,18 @@
     max-height: 70vh;
 }
 
-.classroom-camera-panel__placeholder {
-    display: grid;
-    place-items: center;
-    padding: 20px;
-    color: #9ca3af;
-    text-align: center;
-}
-
 .classroom-camera-panel__status {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-width: calc(100% - 32px);
     padding: 10px 12px;
-    margin: 0;
-    border: 1px solid #334155;
     border-radius: 10px;
-    background: rgba(15, 23, 42, 0.7);
-    color: #cbd5e1;
+    background: rgba(15, 23, 42, 0.9);
+    color: #e5e7eb;
+    text-align: center;
+    pointer-events: none;
 }
 
 .classroom-camera-panel__player {

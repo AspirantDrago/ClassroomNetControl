@@ -1,0 +1,20 @@
+logLevel: warn
+# All HTTP and RTSP listeners remain on the dedicated Docker network.
+authInternalUsers:
+  - user: any
+    permissions:
+      - action: api
+      - action: publish
+      - action: read
+api: true
+rtsp: true
+rtspTransports: [tcp]
+rtmp: false
+hls: false
+srt: false
+moq: false
+webrtc: true
+webrtcIPsFromInterfaces: false
+webrtcHandshakeTimeout: 12s
+paths:
+  "~^cmnc_[a-f0-9]+$": {}

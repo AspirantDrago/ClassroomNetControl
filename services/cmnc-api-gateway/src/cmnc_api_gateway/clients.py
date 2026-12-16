@@ -30,9 +30,11 @@ class ServiceClient:
             response.raise_for_status()
             return response.json()
 
-    async def post_json(self, path: str, json: dict | None = None) -> dict | list:
-        async with self.connection(10.0) as client:
-            response = await client.post(f"{self._base_url}{path}", json=json)
+    async def post_json(
+        self, path: str, json: dict | None = None, timeout_seconds: float = 10.0,
+    ) -> dict | list:
+        async with self.connection(timeout_seconds) as client:
+            response = await client.post(f"{self._base_url}{path}", json=json, timeout=timeout_seconds)
             response.raise_for_status()
             return response.json()
 

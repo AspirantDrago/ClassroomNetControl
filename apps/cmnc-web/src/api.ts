@@ -66,11 +66,10 @@ export type ClassroomCamera = {
 };
 
 export type CameraSessionResponse = {
-    mode: "hls" | "fmp4" | "webrtc" | string;
+    mode: "webrtc";
     quality: CameraQuality;
     session_id: string;
-    url: string;
-    expires_in_seconds: number | null;
+    expires_in_seconds: number;
 };
 
 export type ClassroomDashboard = {
@@ -425,15 +424,24 @@ export function getClassroomCameraResolutions(
     return request(`/api/classrooms/${classroomId}/cameras/${cameraId}/resolutions`, {signal});
 }
 
-export function deleteCameraSession(sessionId: string): Promise<undefined> {
-    return request<undefined>(`/api/camera/sessions/${encodeURIComponent(sessionId)}`, {
-        method: "DELETE",
-        keepalive: true,
+function cameraSessionPath(classroomId: number, sessionId: string): string {
+    return `/api/classrooms/${classroomId}/camera-sessions/${encodeURIComponent(sessionId)}`;
+}
+
+export function sendCameraOffer(classroomId: number, sessionId: string, sdp: string, signal: AbortSignal) {
+    return request<{sdp: string}>(`${cameraSessionPath(classroomId, sessionId)}/offer`, {
+        method: "POST",
+        body: JSON.stringify({sdp}),
+        signal,
     });
 }
 
-export function getCameraStreamUrl(path: string): string {
-    return `${API_BASE_URL}${path}`;
+export function renewCameraSession(classroomId: number, sessionId: string, signal: AbortSignal) {
+    return request<undefined>(`${cameraSessionPath(classroomId, sessionId)}/heartbeat`, {method: "POST", signal});
+}
+
+export function deleteCameraSession(classroomId: number, sessionId: string) {
+    return request<undefined>(cameraSessionPath(classroomId, sessionId), {method: "DELETE", keepalive: true});
 }
 
 export type PinObservedDeviceRequest = {

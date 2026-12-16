@@ -392,46 +392,6 @@ async def get_camera_source(
     return source
 
 
-async def stream_camera_service_response(path: str) -> StreamingResponse:
-    client = httpx.AsyncClient(timeout=None)
-
-    try:
-        request = client.build_request(
-            "GET",
-            f"{settings.camera_service_url}{path}",
-        )
-        upstream = await client.send(request, stream=True)
-    except httpx.HTTPError as exc:
-        await client.aclose()
-        raise HTTPException(
-            status_code=502,
-            detail=f"Camera service unavailable: {exc}",
-        ) from exc
-
-    if upstream.status_code != 200:
-        detail = (await upstream.aread()).decode("utf-8", errors="replace")
-        await upstream.aclose()
-        await client.aclose()
-        raise HTTPException(status_code=upstream.status_code, detail=detail)
-
-    async def iterator():
-        try:
-            async for chunk in upstream.aiter_bytes():
-                yield chunk
-        finally:
-            await upstream.aclose()
-            await client.aclose()
-
-    return StreamingResponse(
-        iterator(),
-        media_type=upstream.headers.get("content-type") or "application/octet-stream",
-        headers={
-            "Cache-Control": "no-store",
-            "X-Accel-Buffering": "no",
-        },
-    )
-
-
 def serialize_classroom_for_principal(
     principal: PrincipalResponse,
     classroom: dict[str, Any],
@@ -2198,23 +2158,12 @@ async def admin_test_classroom_camera(
     rtsp_url = prepared.get(f"rtsp_{quality}_stream")
     if not isinstance(rtsp_url, str) or not rtsp_url.startswith(("rtsp://", "rtsps://")):
         raise HTTPException(status_code=422, detail="Укажите корректный адрес RTSP.")
-    session_id = None
     try:
-        session = await camera_client.post_json(
-            "/internal/camera/sessions", json={"rtsp_url": rtsp_url, "quality": quality},
+        await camera_client.post_json(
+            "/internal/camera/test", json={"rtsp_url": rtsp_url, "quality": quality}, timeout_seconds=40,
         )
-        session_id = session.get("session_id") if isinstance(session, dict) else None
-        if not isinstance(session_id, str):
-            raise HTTPException(status_code=502, detail="Сервис камер не вернул тестовую сессию.")
-        await camera_client.get_bytes(f"/internal/camera/sessions/{session_id}/hls/index.m3u8")
     except httpx.HTTPError:
         raise HTTPException(status_code=422, detail="Не удалось запустить RTSP-поток выбранного качества.") from None
-    finally:
-        if isinstance(session_id, str):
-            try:
-                await camera_client.post_json(f"/internal/camera/sessions/{session_id}/stop")
-            except httpx.HTTPError:
-                logging.getLogger(__name__).warning("Could not close the temporary camera session")
     return info
 
 
@@ -2808,6 +2757,7 @@ async def create_camera_session_response(
     camera: dict[str, Any],
     payload: dict[str, Any],
     background_tasks: BackgroundTasks,
+    principal: PrincipalResponse,
 ) -> dict[str, Any]:
     camera_id = camera.get("id")
 
@@ -2822,7 +2772,7 @@ async def create_camera_session_response(
         data = await camera_client.post_json(
             "/internal/camera/sessions",
             json={
-                "camera_id": camera_id,
+                "owner": camera_session_owner(principal, classroom_id),
                 "rtsp_url": rtsp_url,
                 "quality": quality,
             },
@@ -2843,15 +2793,14 @@ async def create_camera_session_response(
 
     session_id = data["session_id"]
     onvif = camera.get("onvif")
-    if onvif and data.get("waiting_for_first_segment") is True:
+    if onvif and data.get("starting") is True:
         background_tasks.add_task(request_keyframe, onvif, quality, rtsp_url)
 
     return {
-        "mode": data.get("mode", "hls"),
+        "mode": "webrtc",
         "quality": data.get("quality", quality),
         "camera_id": camera_id,
         "session_id": session_id,
-        "url": f"/api/camera/sessions/{session_id}/hls/index.m3u8",
         "expires_in_seconds": data.get("expires_in_seconds"),
     }
 
@@ -3018,39 +2967,77 @@ async def create_named_classroom_camera_session(
     principal = await get_current_principal(request, authorization)
     await ensure_classroom_access(principal, classroom_id)
     camera = await get_camera_or_404(classroom_id, camera_id)
-    return await create_camera_session_response(classroom_id, camera, payload, background_tasks)
+    return await create_camera_session_response(classroom_id, camera, payload, background_tasks, principal)
 
 
-@app.delete("/api/camera/sessions/{session_id}", status_code=204)
-async def stop_camera_session(
+def camera_session_owner(principal: PrincipalResponse, classroom_id: int) -> str:
+    return f"{principal.principal_type}:{principal.id}:{classroom_id}"
+
+
+class CameraOfferRequest(BaseModel):
+    sdp: str = Field(min_length=1, max_length=65536)
+
+
+async def camera_session_action(
+    classroom_id: int,
+    session_id: str,
+    action: str,
+    principal: PrincipalResponse,
+    sdp: str | None = None,
+) -> Any:
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{43}", session_id):
+        raise HTTPException(404, "Сессия камеры завершена.")
+    if action != "stop":
+        await ensure_classroom_access(principal, classroom_id)
+    body = {"owner": camera_session_owner(principal, classroom_id)}
+    if sdp is not None:
+        body["sdp"] = sdp
+    try:
+        return await camera_client.post_json(
+            f"/internal/camera/sessions/{session_id}/{action}", json=body,
+            timeout_seconds=40 if action == "offer" else 10,
+        )
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(exc.response.status_code, exc.response.json().get("detail")) from None
+    except httpx.HTTPError:
+        raise HTTPException(502, "Сервис камер недоступен.") from None
+
+
+@app.post("/api/classrooms/{classroom_id}/camera-sessions/{session_id}/offer")
+async def offer_camera_session(
+    classroom_id: int,
+    session_id: str,
+    payload: CameraOfferRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> JSONResponse:
+    principal = await get_current_principal(request, authorization)
+    answer = await camera_session_action(classroom_id, session_id, "offer", principal, payload.sdp)
+    return JSONResponse(answer, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/classrooms/{classroom_id}/camera-sessions/{session_id}/heartbeat", status_code=204)
+async def renew_camera_session(
+    classroom_id: int,
     session_id: str,
     request: Request,
     authorization: str | None = Header(default=None),
 ) -> Response:
-    await get_current_principal(request, authorization)
-
-    try:
-        await camera_client.post_json(f"/internal/camera/sessions/{session_id}/stop")
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code != 404:
-            raise HTTPException(
-                status_code=exc.response.status_code,
-                detail=exc.response.text,
-            ) from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Camera service unavailable: {exc}",
-        ) from exc
-
+    principal = await get_current_principal(request, authorization)
+    await camera_session_action(classroom_id, session_id, "heartbeat", principal)
     return Response(status_code=204)
 
 
-@app.get("/api/camera/sessions/{session_id}/hls/{filename}")
-async def get_camera_hls_file(session_id: str, filename: str) -> StreamingResponse:
-    return await stream_camera_service_response(
-        f"/internal/camera/sessions/{session_id}/hls/{filename}"
-    )
+@app.delete("/api/classrooms/{classroom_id}/camera-sessions/{session_id}", status_code=204)
+async def stop_camera_session(
+    classroom_id: int,
+    session_id: str,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> Response:
+    principal = await get_current_principal(request, authorization)
+    await camera_session_action(classroom_id, session_id, "stop", principal)
+    return Response(status_code=204)
 
 
 @app.get("/api/admin/maintenance/containers")
