@@ -1,7 +1,8 @@
 FROM ubuntu:24.04 AS input-builder
 ENV DEBIAN_FRONTEND=noninteractive
-RUN --mount=type=bind,source=services/cmnc-veyon-service/apt-update.sh,target=/tmp/apt-update.sh \
-    sh /tmp/apt-update.sh && apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+RUN --mount=type=bind,source=services/cmnc-veyon-service/apt-install.sh,target=/tmp/apt-install.sh \
+    --mount=type=cache,id=cmnc-veyon-noble-apt,target=/var/cache/cmnc-apt,sharing=locked \
+    sh /tmp/apt-install.sh \
     ca-certificates build-essential cmake ninja-build python3 qt6-base-dev \
     qt6-5compat-dev qt6-httpserver-dev qt6-websockets-dev qt6-base-private-dev \
     qt6-websockets-private-dev libqca-qt6-dev libssl-dev libvncserver-dev \
@@ -26,9 +27,9 @@ FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR=/tmp/veyon-runtime VEYON_LOG_LEVEL=warning
 ADD --checksum=sha256:27b3118e5202cbe1eea7c13df76f389e85bfe38d007fac4d572b8edde98a0597 https://github.com/veyon/veyon/releases/download/v4.11.6/veyon_4.11.6.0-ubuntu.24.04_amd64.deb /tmp/veyon.deb
-RUN --mount=type=bind,source=services/cmnc-veyon-service/apt-update.sh,target=/tmp/apt-update.sh \
-    sh /tmp/apt-update.sh \
-    && apt-get -o Acquire::Retries=3 install -y --no-install-recommends /tmp/veyon.deb curl libqca-qt6-plugins qt6-qpa-plugins \
+RUN --mount=type=bind,source=services/cmnc-veyon-service/apt-install.sh,target=/tmp/apt-install.sh \
+    --mount=type=cache,id=cmnc-veyon-noble-apt,target=/var/cache/cmnc-apt,sharing=locked \
+    sh /tmp/apt-install.sh /tmp/veyon.deb curl libqca-qt6-plugins qt6-qpa-plugins \
     && rm -f /tmp/veyon.deb \
     && rm -rf /var/lib/apt/lists/*
 RUN veyon-cli config set Master/ComputerMonitoringImageQuality 0 \
