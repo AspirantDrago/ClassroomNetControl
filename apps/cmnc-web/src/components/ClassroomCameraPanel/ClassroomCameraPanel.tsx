@@ -468,7 +468,7 @@ export function ClassroomCameraPanel({
         return null;
     }
 
-    const canSelectQuality = camera.qualities.length > 1 && !busy;
+    const hasQualityChoice = camera.qualities.length > 1;
     const resolutions = {...playbackResolutions, ...discoveredResolutions, ...camera.quality_resolutions};
 
     function togglePanel() {
@@ -609,17 +609,26 @@ export function ClassroomCameraPanel({
                             </div>
                             <div className="classroom-camera-panel__controls">
                                 <div>
-                                    <label className="classroom-camera-panel__quality-select">
-                                        <span>Качество</span>
-                                        <select value={selectedQuality} disabled={!canSelectQuality}
-                                            onChange={(event) => handleQualityChange(event.target.value)}>
-                                            {camera.qualities.map((quality) => (
-                                                <option key={quality} value={quality}>
-                                                    {cameraQualityLabel(quality, resolutions[quality], camera.qualities)}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </label>
+                                    {hasQualityChoice ? (
+                                        <label className="classroom-camera-panel__quality-select">
+                                            <span>Качество</span>
+                                            <select value={selectedQuality} disabled={busy}
+                                                onChange={(event) => handleQualityChange(event.target.value)}>
+                                                {camera.qualities.map((quality) => (
+                                                    <option key={quality} value={quality}>
+                                                        {cameraQualityLabel(quality, resolutions[quality], camera.qualities)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                    ) : (
+                                        <span className="classroom-camera-panel__quality-select">
+                                            <span>Качество</span>
+                                            <span className="classroom-camera-panel__quality-badge">
+                                                {cameraQualityLabel(selectedQuality, resolutions[selectedQuality], camera.qualities)}
+                                            </span>
+                                        </span>
+                                    )}
                                     {canViewInformation && (
                                         <>
                                             <button type="button" className="classroom-camera-panel__control-button classroom-camera-panel__link-button"

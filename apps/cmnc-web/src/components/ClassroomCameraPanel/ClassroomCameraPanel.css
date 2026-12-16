@@ -41,14 +41,18 @@
     font-size: 14px;
 }
 
-.classroom-camera-panel__quality-select select {
-    min-width: 100px;
+.classroom-camera-panel__quality-select select,
+.classroom-camera-panel__quality-badge {
     padding: 8px 10px;
     border: 1px solid #334155;
     border-radius: 10px;
     background: #111827;
     color: #f9fafb;
     font: inherit;
+}
+
+.classroom-camera-panel__quality-select select {
+    min-width: 100px;
 }
 
 .classroom-camera-panel__quality-select select:disabled {
