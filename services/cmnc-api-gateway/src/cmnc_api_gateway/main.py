@@ -2104,6 +2104,31 @@ async def admin_create_classroom_camera(
         ) from exc
 
 
+@app.post("/api/admin/classrooms/{classroom_id}/cameras/reorder")
+async def admin_reorder_classroom_cameras(
+    classroom_id: int,
+    payload: dict[str, Any],
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> list[dict[str, Any]]:
+    principal = await get_current_principal(request, authorization)
+    require_permission(principal, PERMISSION_CLASSROOMS_MANAGE)
+    await ensure_classroom_access(principal, classroom_id)
+
+    try:
+        cameras = await classroom_client.post_json(
+            f"/internal/classrooms/{classroom_id}/cameras/reorder", json=payload,
+        )
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(exc.response.status_code, detail=exc.response.text) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, detail=f"Classroom service unavailable: {exc}") from exc
+
+    if not isinstance(cameras, list):
+        raise HTTPException(502, detail="Invalid classroom service response")
+    return [public_camera(camera) for camera in cameras]
+
+
 @app.patch("/api/admin/classrooms/{classroom_id}/cameras/{camera_id}")
 async def admin_update_classroom_camera(
     classroom_id: int,

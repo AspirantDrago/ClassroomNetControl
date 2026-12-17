@@ -590,7 +590,6 @@ export type AdminClassroomCamera = {
 
 export type AdminClassroomCameraCreateRequest = {
     name: string;
-    sort_order: number;
     is_enabled: boolean;
     onvif?: (CameraOnvifEndpoint & {password: string}) | null;
     rtsp_main_stream?: string | null;
@@ -637,6 +636,16 @@ export function createAdminClassroomCamera(
     return request<AdminClassroomCamera>(`/api/admin/classrooms/${classroomId}/cameras`, {
         method: "POST",
         body: JSON.stringify(payload),
+    });
+}
+
+export function reorderAdminClassroomCameras(
+    classroomId: number,
+    cameraIds: number[],
+): Promise<AdminClassroomCamera[]> {
+    return request(`/api/admin/classrooms/${classroomId}/cameras/reorder`, {
+        method: "POST",
+        body: JSON.stringify({camera_ids: cameraIds}),
     });
 }
 

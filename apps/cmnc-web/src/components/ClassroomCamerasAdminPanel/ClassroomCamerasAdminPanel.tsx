@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, type MouseEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import {
     type AdminClassroomCamera,
@@ -9,6 +9,7 @@ import {
     deleteAdminClassroomCamera,
     extractErrorDetail,
     getAdminClassroomCameras,
+    reorderAdminClassroomCameras,
     testAdminClassroomCamera,
     updateAdminClassroomCamera,
 } from "../../api";
@@ -24,7 +25,6 @@ type CameraFormState = {
     mode: "create" | "edit";
     camera: AdminClassroomCamera | null;
     name: string;
-    sortOrder: string;
     isEnabled: boolean;
     protocol: "rtsp" | "onvif";
     onvifHost: string;
@@ -39,22 +39,6 @@ type CameraFormState = {
 function emptyStringToNull(value: string): string | null {
     const normalized = value.trim();
     return normalized === "" ? null : normalized;
-}
-
-function parseSortOrder(value: string): number {
-    const normalized = value.trim();
-
-    if (normalized === "") {
-        return 0;
-    }
-
-    const parsed = Number(normalized);
-
-    if (!Number.isInteger(parsed) || parsed < 0) {
-        throw new Error("Порядок должен быть целым числом от 0.");
-    }
-
-    return parsed;
 }
 
 function buildCameraConnection(form: CameraFormState) {
@@ -86,7 +70,7 @@ function buildPayload(form: CameraFormState): AdminClassroomCameraCreateRequest 
     if (form.isEnabled && !connection.onvif && !connection.rtsp_main_stream && !connection.rtsp_sub_stream) {
         throw new Error("Для включённой камеры нужно указать хотя бы один RTSP-поток.");
     }
-    return {...connection, name, sort_order: parseSortOrder(form.sortOrder), is_enabled: form.isEnabled};
+    return {...connection, name, is_enabled: form.isEnabled};
 }
 
 function connectionKey(form: CameraFormState): string {
@@ -113,30 +97,38 @@ function formQualities(form: CameraFormState, tested?: CameraQualityInfo): Camer
     return {qualities, default_quality: qualities.includes("sub") ? "sub" : "main"};
 }
 
-function getStreamSummary(camera: AdminClassroomCamera): string {
+function getStreamLabels(camera: AdminClassroomCamera): string[] {
     if (camera.onvif) {
         const qualities = camera.qualities ?? [];
-        return `ONVIF · ${qualities.map((quality) => cameraQualityLabel(quality, camera.quality_resolutions?.[quality], qualities)).join(", ") || "нет"}`;
+        return qualities.map((quality) =>
+            cameraQualityLabel(quality, camera.quality_resolutions?.[quality], qualities).toLowerCase(),
+        );
     }
+
     const streams: string[] = [];
-
-    if (camera.rtsp_main_stream) {
-        streams.push("main");
-    }
-
-    if (camera.rtsp_sub_stream) {
-        streams.push("sub");
-    }
-
-    return streams.length > 0 ? streams.join(" + ") : "нет";
+    if (camera.rtsp_main_stream) streams.push("main");
+    if (camera.rtsp_sub_stream) streams.push("sub");
+    return streams;
 }
 
-function getNextSortOrder(cameras: AdminClassroomCamera[]): string {
-    if (cameras.length === 0) {
-        return "0";
-    }
+function CameraStreamsCell({camera}: {camera: AdminClassroomCamera}) {
+    const protocol = camera.onvif ? "ONVIF" : "RTSP";
+    const streams = getStreamLabels(camera);
 
-    return String(Math.max(...cameras.map((camera) => camera.sort_order)) + 10);
+    return (
+        <td>
+            <span className="classroom-cameras-admin-panel__protocol" data-protocol={protocol}>
+                {protocol}
+            </span>
+            {streams.length > 0 ? (
+                <ul className="classroom-cameras-admin-panel__streams">
+                    {streams.map((stream) => <li key={stream}>{stream}</li>)}
+                </ul>
+            ) : (
+                <div className="classroom-cameras-admin-panel__streams-empty">Нет потоков</div>
+            )}
+        </td>
+    );
 }
 
 export function ClassroomCamerasAdminPanel({
@@ -157,6 +149,10 @@ export function ClassroomCamerasAdminPanel({
         ? form.defaultQuality
         : qualityInfo?.default_quality;
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const tableBodyRef = useRef<HTMLTableSectionElement>(null);
+    const dragRef = useRef<{id: number; pointer: number; startY: number} | null>(null);
+    const [drag, setDrag] = useState<{id: number; target: number} | null>(null);
+    const lastTap = useRef<{id: number; at: number; x: number; y: number} | null>(null);
     const formOpen = form !== null;
 
     useEffect(() => {
@@ -213,6 +209,85 @@ export function ClassroomCamerasAdminPanel({
         await onChanged();
     }
 
+    async function moveCamera(cameraId: number, targetId: number) {
+        if (busy || cameraId === targetId) return;
+
+        const order = sortedCameras.map((camera) => camera.id);
+        const from = order.indexOf(cameraId);
+        const to = order.indexOf(targetId);
+        if (from < 0 || to < 0) return;
+        order.splice(from, 1);
+        order.splice(to, 0, cameraId);
+        setBusy(true);
+        setError(null);
+        try {
+            setCameras(await reorderAdminClassroomCameras(classroomId, order));
+            await onChanged();
+        } catch (err) {
+            setError(extractErrorDetail(err));
+            try {
+                setCameras(await getAdminClassroomCameras(classroomId));
+            } catch {
+                // Keep the last known list if the server is still unreachable.
+            }
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    function startDrag(event: PointerEvent<HTMLButtonElement>, cameraId: number) {
+        if (busy || !event.isPrimary || event.button !== 0 || sortedCameras.length < 2) return;
+        dragRef.current = {id: cameraId, pointer: event.pointerId, startY: event.clientY};
+        event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
+    function dragTarget(clientY: number): number | undefined {
+        const rows = tableBodyRef.current?.rows;
+        if (!rows?.length) return;
+        const row = Array.from(rows).find((row) => clientY < row.getBoundingClientRect().bottom)
+            ?? rows[rows.length - 1];
+        return Number(row.dataset.cameraId);
+    }
+
+    function updateDrag(event: PointerEvent<HTMLButtonElement>) {
+        const active = dragRef.current;
+        if (!active || active.pointer !== event.pointerId) return;
+        if (!drag && Math.abs(event.clientY - active.startY) < 5) return;
+        const scroll = tableBodyRef.current?.closest(".classroom-modal-card");
+        if (scroll) {
+            const rect = scroll.getBoundingClientRect();
+            if (event.clientY < rect.top + 32) scroll.scrollTop -= 14;
+            else if (event.clientY > rect.bottom - 32) scroll.scrollTop += 14;
+        }
+        const target = dragTarget(event.clientY);
+        if (target !== undefined) setDrag({id: active.id, target});
+    }
+
+    function finishDrag(event: PointerEvent<HTMLButtonElement>, drop: boolean) {
+        const active = dragRef.current;
+        if (!active || active.pointer !== event.pointerId) return;
+        dragRef.current = null;
+        setDrag(null);
+        const target = dragTarget(event.clientY);
+        if (drop && target !== undefined && (drag || Math.abs(event.clientY - active.startY) >= 5)) {
+            void moveCamera(active.id, target);
+        }
+    }
+
+    function handleCameraTap(event: MouseEvent<HTMLTableRowElement>, camera: AdminClassroomCamera) {
+        if (busy || form || (event.target as Element).closest("button")) return;
+        if (!(event.nativeEvent instanceof globalThis.PointerEvent) || event.nativeEvent.pointerType !== "touch") return;
+        const now = performance.now();
+        const previous = lastTap.current;
+        if (previous?.id === camera.id && now - previous.at < 350
+            && Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < 24) {
+            lastTap.current = null;
+            openEditForm(camera);
+        } else {
+            lastTap.current = {id: camera.id, at: now, x: event.clientX, y: event.clientY};
+        }
+    }
+
     function openCreateForm() {
         setError(null);
         setTested(null);
@@ -221,7 +296,6 @@ export function ClassroomCamerasAdminPanel({
             mode: "create",
             camera: null,
             name: "",
-            sortOrder: getNextSortOrder(cameras),
             isEnabled: true,
             protocol: "rtsp",
             onvifHost: "",
@@ -242,7 +316,6 @@ export function ClassroomCamerasAdminPanel({
             mode: "edit",
             camera,
             name: camera.name,
-            sortOrder: String(camera.sort_order),
             isEnabled: camera.is_enabled,
             protocol: camera.onvif ? "onvif" : "rtsp",
             onvifHost: camera.onvif?.host ?? "",
@@ -361,22 +434,6 @@ export function ClassroomCamerasAdminPanel({
                                 })
                             }
                             placeholder="Камера у доски"
-                        />
-                    </label>
-
-                    <label>
-                        Порядок
-                        <input
-                            type="number"
-                            min="0"
-                            value={form.sortOrder}
-                            onChange={(event) =>
-                                setForm({
-                                    ...form,
-                                    sortOrder: event.target.value,
-                                })
-                            }
-                            placeholder="10"
                         />
                     </label>
 
@@ -538,21 +595,55 @@ export function ClassroomCamerasAdminPanel({
                     <table className="classroom-cameras-admin-panel__table">
                         <thead>
                             <tr>
+                                <th aria-label="Перетаскивание" />
                                 <th>Название</th>
-                                <th>Порядок</th>
                                 <th>Статус</th>
                                 <th>Потоки</th>
                                 <th>По умолчанию</th>
                                 <th />
                             </tr>
                         </thead>
-                        <tbody>
-                            {sortedCameras.map((camera) => (
-                                <tr key={camera.id}>
-                                    <td>{camera.name}</td>
-                                    <td>{camera.sort_order}</td>
-                                    <td>{camera.is_enabled ? "Включена" : "Выключена"}</td>
-                                    <td>{getStreamSummary(camera)}</td>
+                        <tbody ref={tableBodyRef}>
+                            {sortedCameras.map((camera, index) => (
+                                <tr key={camera.id} data-camera-id={camera.id}
+                                    data-dragging={drag?.id === camera.id || undefined}
+                                    data-drop={drag?.target === camera.id && drag.id !== camera.id
+                                        ? (index < sortedCameras.findIndex((item) => item.id === drag.id) ? "before" : "after")
+                                        : undefined}
+                                    onClick={(event) => handleCameraTap(event, camera)}
+                                    onDoubleClick={(event) => {
+                                        if (!busy && !form && !(event.target as Element).closest("button")) openEditForm(camera);
+                                    }}>
+                                    <td className="classroom-cameras-admin-panel__handle-cell">
+                                        <button type="button" className="classroom-cameras-admin-panel__handle"
+                                            disabled={busy || sortedCameras.length < 2}
+                                            aria-label={`Переместить камеру ${camera.name}`}
+                                            title="Перетащите или нажмите ↑ / ↓"
+                                            onPointerDown={(event) => startDrag(event, camera.id)}
+                                            onPointerMove={updateDrag}
+                                            onPointerUp={(event) => finishDrag(event, true)}
+                                            onPointerCancel={(event) => finishDrag(event, false)}
+                                            onLostPointerCapture={(event) => finishDrag(event, false)}
+                                            onKeyDown={(event) => {
+                                                if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                                                event.preventDefault();
+                                                const target = sortedCameras[index + (event.key === "ArrowUp" ? -1 : 1)];
+                                                if (target) void moveCamera(camera.id, target.id);
+                                            }}>
+                                            <span aria-hidden="true" />
+                                        </button>
+                                    </td>
+                                    <td className="classroom-cameras-admin-panel__camera-name">{camera.name}</td>
+                                    <td>
+                                        <span className="classroom-cameras-admin-panel__status"
+                                            data-enabled={camera.is_enabled}
+                                            role="img"
+                                            aria-label={camera.is_enabled ? "Включена" : "Выключена"}
+                                            title={camera.is_enabled ? "Включена" : "Выключена"}>
+                                            <span aria-hidden="true">{camera.is_enabled ? "✓" : "×"}</span>
+                                        </span>
+                                    </td>
+                                    <CameraStreamsCell camera={camera} />
                                     <td>{cameraQualityLabel(camera.default_quality, camera.quality_resolutions?.[camera.default_quality], camera.qualities)}</td>
                                     <td>
                                         <div className="classroom-cameras-admin-panel__row-actions">

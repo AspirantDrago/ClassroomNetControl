@@ -18,6 +18,7 @@ from cmnc_classroom_service.models import Classroom, ClassroomCamera, Device
 from cmnc_classroom_service.schemas import (
     BulkWanPolicyChangeResponse,
     ClassroomCameraCreate,
+    ClassroomCameraOrder,
     ClassroomCameraRead,
     ClassroomCameraSourceResponse,
     ClassroomCameraUpdate,
@@ -173,14 +174,62 @@ async def get_classroom_cameras(
 ) -> list[ClassroomCameraRead]:
     await ensure_classroom_exists(session, classroom_id)
 
-    result = await session.execute(
+    cameras = await list_classroom_cameras(session, classroom_id)
+    return [ClassroomCameraRead.model_validate(camera) for camera in cameras]
+
+
+async def list_classroom_cameras(session: AsyncSession, classroom_id: int) -> list[ClassroomCamera]:
+    result = await session.scalars(
         select(ClassroomCamera)
         .where(ClassroomCamera.classroom_id == classroom_id)
         .order_by(ClassroomCamera.sort_order, ClassroomCamera.id)
     )
-    cameras = list(result.scalars().all())
+    return list(result)
 
-    return [ClassroomCameraRead.model_validate(camera) for camera in cameras]
+
+async def assign_camera_order(
+    session: AsyncSession, cameras: list[ClassroomCamera], positions: list[int],
+) -> None:
+    changed = [(camera, position) for camera, position in zip(cameras, positions, strict=True)
+               if camera.sort_order != position]
+    if not changed:
+        return
+
+    # The unique constraint applies during each update, including swaps.
+    occupied = {camera.sort_order for camera in cameras} | set(positions)
+    temporary = -1
+    for camera, _ in changed:
+        while temporary in occupied:
+            temporary -= 1
+        camera.sort_order = temporary
+        temporary -= 1
+    await session.flush()
+
+    for camera, position in changed:
+        camera.sort_order = position
+
+
+@router.post(
+    "/internal/classrooms/{classroom_id}/cameras/reorder",
+    response_model=list[ClassroomCameraRead],
+)
+async def reorder_classroom_cameras(
+    classroom_id: int,
+    payload: ClassroomCameraOrder,
+    session: AsyncSession = Depends(get_session),
+) -> list[ClassroomCameraRead]:
+    await ensure_classroom_exists(session, classroom_id, lock=True)
+    cameras = await list_classroom_cameras(session, classroom_id)
+    by_id = {camera.id: camera for camera in cameras}
+    if len(payload.camera_ids) != len(by_id) or set(payload.camera_ids) != by_id.keys():
+        raise HTTPException(409, "Список камер изменился. Обновите список и повторите перетаскивание.")
+
+    positions = [camera.sort_order for camera in cameras]
+    ordered = [by_id[camera_id] for camera_id in payload.camera_ids]
+    await assign_camera_order(session, ordered, positions)
+    result = [ClassroomCameraRead.model_validate(camera) for camera in ordered]
+    await commit_or_409(session)
+    return result
 
 
 @router.post(
@@ -193,7 +242,7 @@ async def create_classroom_camera(
     payload: ClassroomCameraCreate,
     session: AsyncSession = Depends(get_session),
 ) -> ClassroomCameraRead:
-    await ensure_classroom_exists(session, classroom_id)
+    await ensure_classroom_exists(session, classroom_id, lock=True)
 
     rtsp_main_stream = normalize_optional_text(payload.rtsp_main_stream)
     rtsp_sub_stream = normalize_optional_text(payload.rtsp_sub_stream)
@@ -205,10 +254,17 @@ async def create_classroom_camera(
         is_enabled=payload.is_enabled,
     )
 
+    sort_order = payload.sort_order
+    if sort_order is None:
+        cameras = await list_classroom_cameras(session, classroom_id)
+        if cameras and cameras[-1].sort_order == 2**31 - 1:
+            await assign_camera_order(session, cameras, list(range(len(cameras))))
+        sort_order = cameras[-1].sort_order + 1 if cameras else 0
+
     camera = ClassroomCamera(
         classroom_id=classroom_id,
         name=payload.name.strip(),
-        sort_order=payload.sort_order,
+        sort_order=sort_order,
         is_enabled=payload.is_enabled,
         onvif=payload.onvif,
         rtsp_main_stream=rtsp_main_stream,
@@ -236,6 +292,7 @@ async def update_classroom_camera(
     payload: ClassroomCameraUpdate,
     session: AsyncSession = Depends(get_session),
 ) -> ClassroomCameraRead:
+    await ensure_classroom_exists(session, classroom_id, lock=True)
     camera = await get_camera_or_404(session, classroom_id, camera_id)
     update_data = payload.model_dump(exclude_unset=True)
 
@@ -286,6 +343,7 @@ async def delete_classroom_camera(
     camera_id: int,
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    await ensure_classroom_exists(session, classroom_id, lock=True)
     camera = await get_camera_or_404(session, classroom_id, camera_id)
     await session.delete(camera)
     await session.commit()
@@ -592,8 +650,10 @@ def normalize_mac_address(mac_address: str) -> str:
 async def ensure_classroom_exists(
     session: AsyncSession,
     classroom_id: int,
+    *,
+    lock: bool = False,
 ) -> Classroom:
-    classroom = await session.get(Classroom, classroom_id)
+    classroom = await session.get(Classroom, classroom_id, with_for_update=lock)
 
     if classroom is None:
         raise HTTPException(status_code=404, detail="Classroom not found")

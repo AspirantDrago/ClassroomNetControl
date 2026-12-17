@@ -39,12 +39,16 @@ class ClassroomCameraRead(BaseModel):
 
 class ClassroomCameraCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
-    sort_order: int = 0
+    sort_order: int | None = None
     is_enabled: bool = True
     onvif: dict | None = None
     rtsp_main_stream: str | None = Field(default=None, max_length=4096)
     rtsp_sub_stream: str | None = Field(default=None, max_length=4096)
     default_quality: str = Field(default="sub", pattern=CAMERA_QUALITY_PATTERN)
+
+
+class ClassroomCameraOrder(BaseModel):
+    camera_ids: list[int]
 
 
 class ClassroomCameraUpdate(BaseModel):

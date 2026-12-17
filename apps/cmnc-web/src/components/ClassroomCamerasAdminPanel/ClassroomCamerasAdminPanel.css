@@ -61,6 +61,117 @@
     font-weight: 600;
 }
 
+.classroom-cameras-admin-panel__protocol {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px solid;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.classroom-cameras-admin-panel__protocol[data-protocol="ONVIF"] {
+    border-color: #a16207;
+    background: #422006;
+    color: #fde047;
+}
+
+.classroom-cameras-admin-panel__protocol[data-protocol="RTSP"] {
+    border-color: #1d4ed8;
+    background: #172554;
+    color: #93c5fd;
+}
+
+.classroom-cameras-admin-panel__streams,
+.classroom-cameras-admin-panel__streams-empty {
+    margin: 4px 0 0;
+}
+
+.classroom-cameras-admin-panel__streams {
+    padding-inline-start: 1.35em;
+    list-style: disc;
+    white-space: nowrap;
+}
+
+.classroom-cameras-admin-panel__streams li::marker,
+.classroom-cameras-admin-panel__streams-empty {
+    color: #9ca3af;
+}
+
+.classroom-cameras-admin-panel__table tbody tr {
+    touch-action: manipulation;
+}
+
+.classroom-cameras-admin-panel__handle-cell {
+    width: 36px;
+}
+
+.classroom-cameras-admin-panel__handle {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #94a3b8;
+    cursor: grab;
+    touch-action: none;
+}
+
+.classroom-cameras-admin-panel__handle:hover,
+.classroom-cameras-admin-panel__handle:focus-visible {
+    background: #1e293b;
+    color: #e2e8f0;
+}
+
+.classroom-cameras-admin-panel__handle:active {
+    cursor: grabbing;
+}
+
+.classroom-cameras-admin-panel__handle:disabled {
+    opacity: .4;
+    cursor: default;
+}
+
+.classroom-cameras-admin-panel__handle span {
+    width: 12px;
+    height: 18px;
+    background: radial-gradient(circle, currentColor 1.5px, transparent 2px) 0 0 / 6px 6px;
+}
+
+.classroom-cameras-admin-panel__status {
+    display: inline-grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 5px;
+    background: #374151;
+    color: #e5e7eb;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.classroom-cameras-admin-panel__status[data-enabled="true"] {
+    background: #166534;
+    color: #dcfce7;
+}
+
+.classroom-cameras-admin-panel__table tr[data-dragging="true"] {
+    opacity: .55;
+}
+
+.classroom-cameras-admin-panel__table tr[data-drop="before"] {
+    box-shadow: inset 0 2px #60a5fa;
+}
+
+.classroom-cameras-admin-panel__table tr[data-drop="after"] {
+    box-shadow: inset 0 -2px #60a5fa;
+}
+
 .classroom-cameras-admin-panel__row-actions {
     display: flex;
     justify-content: flex-end;
@@ -160,6 +271,7 @@
     }
 
     .classroom-cameras-admin-panel__table tr {
+        position: relative;
         padding: 10px 0;
         border-bottom: 1px solid #1f2937;
     }
@@ -167,6 +279,15 @@
     .classroom-cameras-admin-panel__table td {
         border-bottom: 0;
         padding: 5px 0;
+    }
+
+    .classroom-cameras-admin-panel__table .classroom-cameras-admin-panel__handle-cell {
+        position: absolute;
+        inset: 5px 0 auto auto;
+    }
+
+    .classroom-cameras-admin-panel__table .classroom-cameras-admin-panel__camera-name {
+        padding-inline-end: 40px;
     }
 
     .classroom-cameras-admin-panel__row-actions {
