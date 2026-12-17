@@ -5,7 +5,7 @@ import "./Topbar.css";
 type AppPage = "dashboard" | "account" | "access" | "maintenance" | "routers" | "settings";
 
 type TopbarProps = {
-    showMenu: boolean;
+    onPersonalLogin?: () => void;
     currentPage: AppPage;
     buildInfo: BuildInfo | null;
     onReload: () => void;
@@ -28,7 +28,7 @@ type TopbarProps = {
 
 export function Topbar(props: TopbarProps) {
     const {
-        showMenu,
+        onPersonalLogin,
         currentPage,
         buildInfo,
         onReload,
@@ -51,7 +51,7 @@ export function Topbar(props: TopbarProps) {
     const menuRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
-        if (!showMenu || !menuOpen) {
+        if (onPersonalLogin || !menuOpen) {
             return;
         }
 
@@ -74,7 +74,7 @@ export function Topbar(props: TopbarProps) {
             document.removeEventListener("pointerdown", handlePointerDown);
             document.removeEventListener("keydown", handleKeyDown);
         };
-    }, [menuOpen, showMenu]);
+    }, [menuOpen, onPersonalLogin]);
 
     function runMenuAction(action: () => void) {
         setMenuOpen(false);
@@ -99,7 +99,22 @@ export function Topbar(props: TopbarProps) {
                 </div>
             </div>
 
-            {showMenu && <div className="topbar-menu" ref={menuRef}>
+            {onPersonalLogin ? (
+                <button
+                    className="topbar-burger topbar-profile"
+                    type="button"
+                    aria-label="Войти в личную учётную запись"
+                    title="Войти в личную учётную запись"
+                    aria-haspopup="dialog"
+                    onClick={onPersonalLogin}
+                >
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.75" />
+                        <circle cx="12" cy="9" r="3" fill="currentColor" />
+                        <path d="M5 19a7 7 0 0 1 14 0v.5a10 10 0 0 1-14 0z" fill="currentColor" />
+                    </svg>
+                </button>
+            ) : <div className="topbar-menu" ref={menuRef}>
                 <button
                     className="topbar-burger"
                     type="button"

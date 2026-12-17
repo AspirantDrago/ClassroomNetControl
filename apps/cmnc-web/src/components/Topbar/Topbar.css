@@ -71,6 +71,11 @@
     background: #374151;
 }
 
+.topbar-profile {
+    flex: 0 0 auto;
+    color: #e5e7eb;
+}
+
 .topbar-burger span {
     display: block;
     width: 20px;

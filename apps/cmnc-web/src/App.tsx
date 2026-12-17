@@ -16,6 +16,7 @@ import {
     cleanupStaleObservedDevices,
     cleanupAllObservedDevices,
     clearAccessToken,
+    setAccessToken,
     deleteObservedDevice,
     extractErrorDetail,
     type AdminRouter,
@@ -53,7 +54,7 @@ import {
 import { DeviceGrid } from "./components/DeviceGrid/DeviceGrid";
 import { DynamicDevicesTable } from "./components/DynamicDevicesTable/DynamicDevicesTable";
 import { Topbar } from "./components/Topbar/Topbar";
-import { LoginPage } from "./pages/LoginPage/LoginPage";
+import { LoginPage, WorkstationLoginDialog } from "./pages/LoginPage/LoginPage";
 import { AdminAccessPage } from "./pages/AdminAccessPage/AdminAccessPage";
 import { AccountPage } from "./pages/AccountPage/AccountPage";
 import { MaintenancePage } from "./pages/MaintenancePage/MaintenancePage";
@@ -95,6 +96,7 @@ export function App() {
     const showInactiveClassrooms = userCanOpenSettings && displaySettings.showInactiveClassrooms;
     const [authChecked, setAuthChecked] = useState(false);
     const [authBusy, setAuthBusy] = useState(false);
+    const [showWorkstationLogin, setShowWorkstationLogin] = useState(false);
     const [authError, setAuthError] = useState<string | null>(null);
     const [currentPage, setCurrentPage] = useState<AppPage>("dashboard");
 
@@ -131,6 +133,8 @@ export function App() {
     const [busyClassroomForm, setBusyClassroomForm] = useState(false);
 
     const resetSession = useCallback(() => {
+        setShowWorkstationLogin(false);
+        setAuthError(null);
         setPrincipal(null);
         setClassrooms([]);
         setRouters([]);
@@ -391,22 +395,39 @@ export function App() {
         setAuthError(null);
 
         try {
-            await login(username, password);
-            const currentPrincipal = await getCurrentPrincipal();
+            const { access_token } = await login(username, password);
+            const currentPrincipal = await getCurrentPrincipal(access_token);
+            if (isWorkstation(currentPrincipal)) {
+                throw new Error("Не удалось открыть личную учётную запись.");
+            }
+            setAccessToken(access_token);
+            resetSession();
             setPrincipal(currentPrincipal);
         } catch (err) {
-            clearAccessToken();
-            setPrincipal(null);
             setAuthError(extractErrorDetail(err));
         } finally {
             setAuthBusy(false);
         }
     }
 
-    function handleLogout() {
+    async function handleLogout() {
         if (workstationPrincipal) return;
+
         clearAccessToken();
         resetSession();
+        setAuthChecked(false);
+        try {
+            setPrincipal(await getCurrentPrincipal());
+        } catch {
+            // When there is no workstation session, show the regular sign-in page.
+        } finally {
+            setAuthChecked(true);
+        }
+    }
+
+    function openWorkstationLogin() {
+        setAuthError(null);
+        setShowWorkstationLogin(true);
     }
 
     function getDefaultClassroomRouterId(): number {
@@ -988,7 +1009,7 @@ export function App() {
     return (
         <div className="page">
             <Topbar
-                showMenu={!workstationPrincipal}
+                onPersonalLogin={workstationPrincipal ? openWorkstationLogin : undefined}
                 currentPage={currentPage}
                 buildInfo={buildInfo}
                 onReload={reload}
@@ -1008,6 +1029,15 @@ export function App() {
                 principalName={getPrincipalName(principal)}
                 onLogout={handleLogout}
             />
+
+            {workstationPrincipal && showWorkstationLogin && (
+                <WorkstationLoginDialog
+                    busy={authBusy}
+                    error={authError}
+                    onLogin={handleLogin}
+                    onClose={() => setShowWorkstationLogin(false)}
+                />
+            )}
 
             <main className="content">
                 {currentPage === "account" && !workstationPrincipal ? (

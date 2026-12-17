@@ -35,3 +35,45 @@
     color: #e5e7eb;
     background: #0f172a;
 }
+
+.workstation-login-dialog {
+    width: min(460px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: #111827;
+    color: #e5e7eb;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+}
+
+.workstation-login-dialog::backdrop {
+    background: rgba(2, 6, 23, 0.72);
+}
+
+.workstation-login-dialog .login-card {
+    width: 100%;
+    border-color: #334155;
+    margin: 0;
+}
+
+.login-card h2 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.login-card .login-error {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.login-page-actions button {
+    width: 100%;
+}
+
+.login-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}

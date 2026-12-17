@@ -198,12 +198,13 @@ export function onAuthenticationRequired(listener: () => void): () => void {
 export async function fetchAuthenticated(path: string, init?: RequestInit): Promise<Response> {
     const token = getAccessToken();
     const headers = new Headers(init?.headers);
-    if (token && !headers.has("Authorization")) {
+    const useSavedToken = !headers.has("Authorization");
+    if (token && useSavedToken) {
         headers.set("Authorization", `Bearer ${token}`);
     }
 
     const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
-    if (response.status === 401 && token === getAccessToken()) {
+    if (response.status === 401 && useSavedToken && token && token === getAccessToken()) {
         clearAccessToken();
         window.dispatchEvent(new Event(AUTHENTICATION_REQUIRED_EVENT));
     }
@@ -264,6 +265,9 @@ export async function login(username: string, password: string): Promise<LoginRe
         response = await postLoginForm(username, password);
     }
 
+    if (response.status === 401) {
+        throw new Error("Неверный логин или пароль.");
+    }
     if (!response.ok) {
         const message = await readErrorMessage(response);
         throw new Error(message || `HTTP ${response.status}`);
@@ -275,12 +279,12 @@ export async function login(username: string, password: string): Promise<LoginRe
         throw new Error("Login response does not contain access_token");
     }
 
-    setAccessToken(data.access_token);
     return data;
 }
 
-export function getCurrentPrincipal(): Promise<CurrentPrincipal> {
-    return request<CurrentPrincipal>("/api/me");
+export function getCurrentPrincipal(token?: string): Promise<CurrentPrincipal> {
+    const headers = token ? { Authorization: "Bearer " + token } : undefined;
+    return request<CurrentPrincipal>("/api/me", { headers });
 }
 
 export function getWebBuildInfo(): BuildInfo | null {
