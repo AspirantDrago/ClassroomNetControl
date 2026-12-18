@@ -586,7 +586,7 @@ export function MaintenancePage() {
                                 </td>
                                 <td className="maintenance-muted">{container.docker_status || "-"}</td>
                                 <td className="maintenance-image" title={container.image}>
-                                    {container.image || "-"}
+                                    {container.image ? container.image.replace(/(^|@)(sha256:[0-9a-f]{12})[0-9a-f]+$/i, "$1$2") : "-"}
                                 </td>
                             </tr>
                         ))}
