@@ -1099,7 +1099,9 @@ function DockerVolumesTable({ volumes }: { volumes: DockerVolumeStatus[] | null 
                     <tbody>
                         {sorted.map(volume => (
                             <tr key={volume.name}>
-                                <th scope="row">{volume.name}</th>
+                                <th scope="row" title={volume.name}>
+                                    {/^[0-9a-f]{64}$/i.test(volume.name) ? volume.name.slice(0, 12) : volume.name}
+                                </th>
                                 <td>
                                     <span className={volume.mounts.length > 0 ? "maintenance-volume-tag maintenance-volume-tag--attached" : "maintenance-volume-tag"}>
                                         {volume.mounts.length > 0 ? "Подключён" : "Не подключён"}

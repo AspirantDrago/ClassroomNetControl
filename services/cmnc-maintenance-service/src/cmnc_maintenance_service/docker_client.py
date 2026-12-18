@@ -1,9 +1,11 @@
 import asyncio
 import io
 import json
+import re
 import tarfile
 from collections import defaultdict
 from datetime import datetime, timezone
+from pathlib import Path
 from time import monotonic
 from typing import Any, Literal
 
@@ -102,6 +104,9 @@ class DockerClient:
         for container in containers:
             if not isinstance(container, dict) or not isinstance(container.get("Mounts"), list):
                 continue
+            container_name = self._get_container_name(container)
+            if not self._should_include_container(container_name):
+                continue
             for mount in container["Mounts"]:
                 if not isinstance(mount, dict) or mount.get("Type") != "volume":
                     continue
@@ -109,43 +114,75 @@ class DockerClient:
                 destination = mount.get("Destination")
                 if isinstance(name, str) and isinstance(destination, str):
                     mounts_by_volume[name].append(
-                        VolumeMount(container=self._get_container_name(container), destination=destination)
+                        VolumeMount(container=container_name, destination=destination)
                     )
 
-        names = {item["Name"] for item in volumes if isinstance(item, dict) and isinstance(item.get("Name"), str)}
+        cmnc_volumes = {}
+        for item in volumes:
+            if not isinstance(item, dict) or not isinstance(name := item.get("Name"), str):
+                continue
+            labels = item.get("Labels")
+            compose_volume = labels.get("com.docker.compose.volume", "") if isinstance(labels, dict) else ""
+            if name in mounts_by_volume or (isinstance(compose_volume, str) and compose_volume.startswith("cmnc_")):
+                cmnc_volumes[name] = item
+
+        local_names = [
+            name for name, item in cmnc_volumes.items()
+            if item.get("Driver") == "local" and not item.get("Options")
+        ]
         if self._volume_sizes_task is None or self._volume_sizes_task.done():
-            if monotonic() - self._volume_sizes_checked_at >= 300:
+            if local_names and monotonic() - self._volume_sizes_checked_at >= 300:
                 self._volume_sizes_checked_at = monotonic()
-                self._volume_sizes_task = asyncio.create_task(self._refresh_volume_sizes())
+                self._volume_sizes_task = asyncio.create_task(self._refresh_volume_sizes(local_names))
 
         return [
             VolumeStatus(
                 name=name,
-                size_bytes=self._volume_sizes.get(name),
+                size_bytes=self._volume_sizes.get(name) if name in local_names else None,
                 mounts=sorted(mounts_by_volume[name], key=lambda mount: (mount.container, mount.destination)),
             )
-            for name in sorted(names)
+            for name in sorted(cmnc_volumes)
         ]
 
-    async def _refresh_volume_sizes(self) -> None:
+    async def _refresh_volume_sizes(self, names: list[str]) -> None:
+        sizes = {}
+        for name in names:
+            sizes[name] = await self._measure_volume_size(name)
+        self._volume_sizes = sizes
+
+    async def _measure_volume_size(self, name: str) -> int | None:
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name):
+            return None
+
+        root = Path("/docker-volumes")
+        volume_path = root / name / "_data"
         try:
-            async with self._create_client(timeout_seconds=30.0) as client:
-                data = await self._request_json(
-                    client=client, method="GET", path="/system/df", params={"type": "volume", "verbose": "true"},
-                )
-        except (httpx.HTTPError, ValueError):
-            return
-        if not isinstance(data, dict):
-            return
-        volume_usage = data.get("VolumeUsage")
-        items = volume_usage.get("Items") if isinstance(volume_usage, dict) else data.get("Volumes")
-        if not isinstance(items, list):
-            return
-        self._volume_sizes = {
-            item["Name"]: self._nonnegative_counter(item["UsageData"].get("Size"))
-            for item in items
-            if isinstance(item, dict) and isinstance(item.get("Name"), str) and isinstance(item.get("UsageData"), dict)
-        }
+            if volume_path.resolve(strict=True) != volume_path:
+                return None
+            process = await asyncio.create_subprocess_exec(
+                "du", "--summarize", "--block-size=1", "--one-file-system", "--", str(volume_path),
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            )
+        except (OSError, RuntimeError):
+            return None
+
+        try:
+            output, _ = await asyncio.wait_for(process.communicate(), timeout=20)
+        except (TimeoutError, asyncio.CancelledError) as exc:
+            if process.returncode is None:
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+            await process.wait()
+            if isinstance(exc, asyncio.CancelledError):
+                raise
+            return None
+
+        if process.returncode != 0:
+            return None
+        size = output.partition(b"\t")[0]
+        return int(size) if size.isdigit() else None
 
     async def _refresh_disk_sizes(self, client: httpx.AsyncClient, container_ids: list[str]) -> None:
         if self._refreshing_disk_sizes or monotonic() - self._disk_sizes_checked_at < 60:

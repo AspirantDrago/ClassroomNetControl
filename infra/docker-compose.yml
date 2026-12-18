@@ -242,6 +242,12 @@ services:
       CMNC_MAINTENANCE_DOCKER_REQUEST_TIMEOUT_SECONDS: ${CMNC_MAINTENANCE_DOCKER_REQUEST_TIMEOUT_SECONDS:-5}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - type: bind
+        source: ${CMNC_DOCKER_VOLUMES_HOST_PATH:-/var/lib/docker/volumes}
+        target: /docker-volumes
+        read_only: true
+        bind:
+          create_host_path: false
     expose:
       - "8004"
     networks:
