@@ -11,7 +11,8 @@ from typing import Any, Literal
 
 import httpx
 
-from cmnc_maintenance_service.schemas import ContainerStatus, VolumeMount, VolumeStatus
+from cmnc_maintenance_service.disk_resources import build_disk_resources, measure_build_cache, measure_images, read_filesystem
+from cmnc_maintenance_service.schemas import ContainerStatus, DiskResources, VolumeMount, VolumeStatus
 
 
 class DockerClient:
@@ -30,8 +31,13 @@ class DockerClient:
         self._volume_sizes: dict[str, int | None] = {}
         self._volume_sizes_checked_at = float("-inf")
         self._volume_sizes_task: asyncio.Task[None] | None = None
+        self._disk_inventory: tuple[int, int, bool] = (0, 0, True)
+        self._disk_inventory_checked_at = float("-inf")
+        self._disk_inventory_task: asyncio.Task[None] | None = None
 
-    async def get_containers_status(self) -> tuple[list[ContainerStatus], list[VolumeStatus] | None]:
+    async def get_containers_status(
+        self,
+    ) -> tuple[list[ContainerStatus], list[VolumeStatus] | None, DiskResources | None]:
         async with self._create_client() as client:
             containers = await self._request_json(
                 client=client,
@@ -45,6 +51,7 @@ class DockerClient:
 
             tasks = []
             container_ids = []
+            image_ids: set[str] = set()
 
             for item in containers:
                 if not isinstance(item, dict):
@@ -59,6 +66,8 @@ class DockerClient:
                     continue
 
                 container_ids.append(container_id)
+                if isinstance(image_id := item.get("ImageID"), str) and image_id:
+                    image_ids.add(image_id)
                 tasks.append(
                     self._build_container_status(
                         client=client,
@@ -81,7 +90,47 @@ class DockerClient:
 
         result = [status for status in statuses if status is not None]
         result.sort(key=lambda container: container.name)
-        return result, volumes
+        if (
+            (self._disk_inventory_task is None or self._disk_inventory_task.done())
+            and monotonic() - self._disk_inventory_checked_at >= 300
+        ):
+            self._disk_inventory_checked_at = monotonic()
+            self._disk_inventory_task = asyncio.create_task(self._refresh_disk_inventory(image_ids))
+
+        image_bytes, cache_bytes, partial = self._disk_inventory
+        disk = build_disk_resources(
+            read_filesystem(),
+            [size[1] if (size := self._disk_sizes.get(container_id)) else None for container_id in container_ids],
+            volumes,
+            image_bytes,
+            cache_bytes,
+            partial,
+        )
+        return result, volumes, disk
+
+    async def _refresh_disk_inventory(self, image_ids: set[str]) -> None:
+        image_bytes, cache_bytes, partial = self._disk_inventory
+        async with self._create_client(timeout_seconds=30.0) as client:
+            try:
+                images = await self._request_json(
+                    client=client, method="GET", path="/images/json", params={"all": "true", "shared-size": "true"},
+                )
+                if isinstance(images, list):
+                    image_bytes, partial = measure_images(images, image_ids, self._container_name_prefix)
+                else:
+                    partial = True
+            except (httpx.HTTPError, ValueError):
+                partial = True
+
+            try:
+                cache = await self._request_json(
+                    client=client, method="GET", path="/system/df", params={"type": "build-cache", "verbose": "true"},
+                )
+                if isinstance(cache, dict):
+                    cache_bytes = measure_build_cache(cache, self._container_name_prefix)
+            except (httpx.HTTPError, ValueError):
+                partial = True
+        self._disk_inventory = image_bytes, cache_bytes, partial
 
     async def _get_volumes_status(
         self, client: httpx.AsyncClient, containers: list[Any],

@@ -64,7 +64,7 @@ async def get_containers_status() -> ContainersStatusResponse:
     pending_at_start = set(pending_restarts)
     generations_at_start = restart_generations.copy()
     try:
-        (containers, volumes), host = await asyncio.gather(docker_client.get_containers_status(), get_host_resources())
+        (containers, volumes, disk), host = await asyncio.gather(docker_client.get_containers_status(), get_host_resources())
     except Exception as exc:
         raise HTTPException(
             status_code=502,
@@ -82,7 +82,7 @@ async def get_containers_status() -> ContainersStatusResponse:
             container.state = "restarting"
             container.state_label = "запускается"
             container.health = "starting"
-    return ContainersStatusResponse(containers=containers, host=host, volumes=volumes)
+    return ContainersStatusResponse(containers=containers, host=host, volumes=volumes, disk=disk)
 
 
 pending_restarts: set[str] = set()

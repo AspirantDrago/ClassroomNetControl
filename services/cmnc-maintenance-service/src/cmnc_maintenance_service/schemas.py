@@ -49,10 +49,21 @@ class VolumeStatus(BaseModel):
     mounts: list[VolumeMount]
 
 
+class DiskResources(BaseModel):
+    total_bytes: int
+    used_bytes: int
+    container_bytes: int
+    image_bytes: int
+    cache_bytes: int
+    volume_bytes: int
+    partial: bool
+
+
 class ContainersStatusResponse(BaseModel):
     containers: list[ContainerStatus]
     host: HostResources
     volumes: list[VolumeStatus] | None = None
+    disk: DiskResources | None = None
 
 
 class ContainerRestartResponse(BaseModel):

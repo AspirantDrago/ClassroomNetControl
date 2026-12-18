@@ -1021,10 +1021,21 @@ export type DockerVolumeStatus = {
     mounts: { container: string; destination: string }[];
 };
 
+export type MaintenanceDiskResources = {
+    total_bytes: number;
+    used_bytes: number;
+    container_bytes: number;
+    image_bytes: number;
+    cache_bytes: number;
+    volume_bytes: number;
+    partial: boolean;
+};
+
 export type MaintenanceContainersResponse = {
     containers: MaintenanceContainerStatus[];
     host?: MaintenanceHostResources;
     volumes?: DockerVolumeStatus[] | null;
+    disk?: MaintenanceDiskResources | null;
 };
 
 export function getMaintenanceContainers(): Promise<MaintenanceContainersResponse> {

@@ -9,6 +9,7 @@ import {
     type DockerVolumeStatus,
     type MaintenanceContainerStatus,
     type MaintenanceHostResources,
+    type MaintenanceDiskResources,
 } from "../../api";
 import { REFRESH_INTERVALS } from "../../config/refreshIntervals";
 import "./MaintenancePage.css";
@@ -34,6 +35,7 @@ type RestartDialogState = {
 
 export function MaintenancePage() {
     const [volumes, setVolumes] = useState<DockerVolumeStatus[] | null | undefined>(undefined);
+    const [disk, setDisk] = useState<MaintenanceDiskResources | null>(null);
     const [host, setHost] = useState<MaintenanceHostResources | null>(null);
     const [containers, setContainers] = useState<MaintenanceContainerStatus[]>([]);
     const [loading, setLoading] = useState(false);
@@ -63,6 +65,7 @@ export function MaintenancePage() {
                 setContainers(mergeRestartStatuses(data.containers, pendingRestartStatusesRef.current));
                 setHost(data.host ?? null);
                 setVolumes(data.volumes ?? null);
+                setDisk(data.disk ?? null);
             }
         } catch (err) {
             setError(extractErrorDetail(err));
@@ -307,6 +310,7 @@ export function MaintenancePage() {
                     setContainers(mergeRestartStatuses(data.containers, pendingRestartStatusesRef.current));
                     setHost(data.host ?? null);
                     setVolumes(data.volumes ?? null);
+                    setDisk(data.disk ?? null);
                 }
             } catch (err) {
                 if (!cancelled) {
@@ -333,6 +337,7 @@ export function MaintenancePage() {
                         setContainers(mergeRestartStatuses(data.containers, pendingRestartStatusesRef.current));
                         setHost(data.host ?? null);
                         setVolumes(data.volumes ?? null);
+                        setDisk(data.disk ?? null);
                     }
                 })
                 .catch(() => {
@@ -495,6 +500,21 @@ export function MaintenancePage() {
                     hostUsage={host?.memory_used_bytes}
                     format={formatGigabytes}
                     otherLabel="Занято для других нужд"
+                />
+                <ResourceGauge
+                    title="Диск"
+                    usage={disk == null ? null : disk.container_bytes + disk.image_bytes + disk.cache_bytes + disk.volume_bytes}
+                    total={disk?.total_bytes}
+                    hostUsage={disk?.used_bytes}
+                    format={formatBytes}
+                    otherLabel="Остальные данные"
+                    usageDetail={disk ? [
+                        "Записываемые слои — " + formatBytes(disk.container_bytes),
+                        "Образы — " + formatBytes(disk.image_bytes),
+                        "Кэш сборок — " + formatBytes(disk.cache_bytes),
+                        "Тома — " + formatBytes(disk.volume_bytes),
+                    ].join("\n") : undefined}
+                    note={disk ? (disk.partial ? "Оценка · часть данных не отнесена к CMNC" : "Оценка · общие слои и кэш учтены в остатке") : undefined}
                 />
             </div>
 
@@ -1004,16 +1024,18 @@ function formatGigabytes(bytes: number) {
     return resourceNumber.format(bytes / 1024 ** 3) + " ГБ";
 }
 
-function ResourceGauge({ title, usage, total, hostUsage, format, otherLabel }: {
+function ResourceGauge({ title, usage, total, hostUsage, format, otherLabel, usageDetail, note }: {
     title: string;
-    usage: number;
+    usage: number | null;
     total?: number | null;
     hostUsage?: number | null;
     format: (value: number) => string;
     otherLabel: string;
+    usageDetail?: string;
+    note?: string;
 }) {
-    const share = total && total > 0 ? Math.min(usage / total, 1) : 0;
-    const otherUsage = hostUsage == null ? null : Math.max(0, hostUsage - usage);
+    const share = total && total > 0 ? Math.min((usage ?? 0) / total, 1) : 0;
+    const otherUsage = hostUsage == null || usage == null ? null : Math.max(0, hostUsage - usage);
     const otherShare = total && total > 0 && otherUsage != null ? Math.min(otherUsage / total, 1 - share) : 0;
     const centerX = 110;
     const centerY = 103;
@@ -1036,7 +1058,7 @@ function ResourceGauge({ title, usage, total, hostUsage, format, otherLabel }: {
             <div className="maintenance-gauge__dial">
                 <svg viewBox="-2 -9 224 121" role="img" aria-label={title + " — шкала нагрузки"}>
                     <path className="maintenance-gauge__track" d={arc} />
-                    {share > 0 && (
+                    {share > 0 && usage != null && (
                         <path className="maintenance-gauge__cmnc" d={arc} pathLength={1} strokeDasharray={share + " 1"}>
                             <title>{"CMNC — " + format(usage)}</title>
                         </path>
@@ -1055,7 +1077,7 @@ function ResourceGauge({ title, usage, total, hostUsage, format, otherLabel }: {
                     )}
                 </svg>
                 <div className="maintenance-gauge__values">
-                    <strong title="Потребление CMNC">{format(usage)}</strong>
+                    <strong title={usageDetail ?? "Потребление CMNC"}>{usage == null ? "—" : format(usage)}</strong>
                     <strong title="Всего">{total == null ? "—" : format(total)}</strong>
                 </div>
             </div>
@@ -1065,6 +1087,7 @@ function ResourceGauge({ title, usage, total, hostUsage, format, otherLabel }: {
                     {otherLabel}{otherUsage == null ? " — нет данных" : " — " + format(otherUsage)}
                 </span>
             </div>
+            {note && <span className="maintenance-gauge__note">{note}</span>}
         </div>
     );
 }
