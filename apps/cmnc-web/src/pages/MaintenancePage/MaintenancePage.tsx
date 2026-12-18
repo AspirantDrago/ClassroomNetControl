@@ -496,7 +496,7 @@ export function MaintenancePage() {
             {restartMessage && <div className="maintenance-restart-message" role="status">{restartMessage}</div>}
             {error && <pre className="error-box">{error}</pre>}
 
-            <div className="maintenance-table-wrap">
+            <div className="maintenance-table-wrap" role="region" aria-label="Контейнеры CMNC" tabIndex={0}>
                 <table className="maintenance-table">
                     <thead>
                         <tr>
@@ -506,6 +506,9 @@ export function MaintenancePage() {
                             <th>Health</th>
                             <th>CPU</th>
                             <th>Память</th>
+                            <th title="Файлы образа и записываемого слоя, без подключённых томов">На диске</th>
+                            <th title="Накопленные счётчики чтения и записи на блочных устройствах">Дисковый ввод/вывод</th>
+                            <th title="Накопленные счётчики приёма и передачи">Сетевой ввод/вывод</th>
                             <th>Docker status</th>
                             <th>Образ</th>
                         </tr>
@@ -564,6 +567,20 @@ export function MaintenancePage() {
                                 </td>
                                 <td>{formatPercent(container.cpu_percent)}</td>
                                 <td>{formatMemory(container)}</td>
+                                <td className="maintenance-io">
+                                    {formatOptionalBytes(container.disk_size_bytes)}
+                                    {container.disk_writable_bytes != null && (
+                                        <span>Записываемый слой {formatBytes(container.disk_writable_bytes)}</span>
+                                    )}
+                                </td>
+                                <td className="maintenance-io">
+                                    <span>Чтение {formatOptionalBytes(container.disk_read_bytes)}</span>
+                                    <span>Запись {formatOptionalBytes(container.disk_write_bytes)}</span>
+                                </td>
+                                <td className="maintenance-io">
+                                    <span>Приём {formatOptionalBytes(container.network_rx_bytes)}</span>
+                                    <span>Передача {formatOptionalBytes(container.network_tx_bytes)}</span>
+                                </td>
                                 <td className="maintenance-muted">{container.docker_status || "-"}</td>
                                 <td className="maintenance-image" title={container.image}>
                                     {container.image || "-"}
@@ -573,7 +590,7 @@ export function MaintenancePage() {
 
                         {containers.length === 0 && !loading && (
                             <tr>
-                                <td colSpan={8} className="maintenance-empty">
+                                <td colSpan={11} className="maintenance-empty">
                                     Контейнеры не найдены.
                                 </td>
                             </tr>
@@ -933,6 +950,10 @@ function formatMemory(container: MaintenanceContainerStatus): string {
     }
 
     return `${usage} / ${formatBytes(container.memory_limit_bytes)} (${container.memory_percent.toFixed(2)} %)`;
+}
+
+function formatOptionalBytes(bytes?: number | null): string {
+    return bytes == null ? "—" : formatBytes(bytes);
 }
 
 function formatBytes(bytes: number): string {

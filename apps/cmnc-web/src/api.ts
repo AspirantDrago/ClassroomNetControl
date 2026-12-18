@@ -998,6 +998,12 @@ export type MaintenanceContainerStatus = {
     memory_usage_bytes: number | null;
     memory_limit_bytes: number | null;
     memory_percent: number | null;
+    disk_size_bytes?: number | null;
+    disk_writable_bytes?: number | null;
+    disk_read_bytes?: number | null;
+    disk_write_bytes?: number | null;
+    network_rx_bytes?: number | null;
+    network_tx_bytes?: number | null;
     started_at: string | null;
     restart_error?: string | null;
 };

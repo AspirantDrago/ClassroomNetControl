@@ -111,7 +111,7 @@
 .maintenance-table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 980px;
+    min-width: 1320px;
 }
 
 .maintenance-table th,
@@ -556,3 +556,24 @@
 
 .maintenance-gauge__legend-cmnc::before { background: #4ade80; }
 .maintenance-gauge__legend-other::before { background: #9ca3af; }
+
+.maintenance-table-wrap {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.maintenance-table-wrap:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 3px;
+}
+
+.maintenance-io,
+.maintenance-table th {
+    white-space: nowrap;
+}
+
+.maintenance-io span {
+    display: block;
+    font-size: 13px;
+    color: #9ca3af;
+}

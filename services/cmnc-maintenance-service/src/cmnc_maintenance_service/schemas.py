@@ -21,6 +21,12 @@ class ContainerStatus(BaseModel):
     memory_usage_bytes: int | None = None
     memory_limit_bytes: int | None = None
     memory_percent: float | None = None
+    disk_size_bytes: int | None = None
+    disk_writable_bytes: int | None = None
+    disk_read_bytes: int | None = None
+    disk_write_bytes: int | None = None
+    network_rx_bytes: int | None = None
+    network_tx_bytes: int | None = None
     started_at: datetime | None = None
     restart_error: str | None = None
 

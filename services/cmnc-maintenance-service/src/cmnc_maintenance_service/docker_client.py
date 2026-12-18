@@ -3,6 +3,7 @@ import io
 import json
 import tarfile
 from datetime import datetime, timezone
+from time import monotonic
 from typing import Any, Literal
 
 import httpx
@@ -20,6 +21,9 @@ class DockerClient:
         self._socket_path = socket_path
         self._timeout_seconds = timeout_seconds
         self._container_name_prefix = container_name_prefix
+        self._disk_sizes: dict[str, tuple[int | None, int | None]] = {}
+        self._disk_sizes_checked_at = float("-inf")
+        self._refreshing_disk_sizes = False
 
     async def get_containers_status(self) -> list[ContainerStatus]:
         async with self._create_client() as client:
@@ -34,6 +38,7 @@ class DockerClient:
                 raise TypeError("Docker containers response is not a list")
 
             tasks = []
+            container_ids = []
 
             for item in containers:
                 if not isinstance(item, dict):
@@ -47,6 +52,7 @@ class DockerClient:
                 if not self._should_include_container(name):
                     continue
 
+                container_ids.append(container_id)
                 tasks.append(
                     self._build_container_status(
                         client=client,
@@ -56,11 +62,50 @@ class DockerClient:
                     )
                 )
 
-            statuses = await asyncio.gather(*tasks)
+            statuses, _ = await asyncio.gather(
+                asyncio.gather(*tasks),
+                self._refresh_disk_sizes(client, container_ids),
+            )
+
+        sizes_by_short_id = {container_id[:12]: self._disk_sizes.get(container_id) for container_id in container_ids}
+        for status in statuses:
+            if status is not None and (size := sizes_by_short_id[status.id]) is not None:
+                status.disk_size_bytes, status.disk_writable_bytes = size
 
         result = [status for status in statuses if status is not None]
         result.sort(key=lambda container: container.name)
         return result
+
+    async def _refresh_disk_sizes(self, client: httpx.AsyncClient, container_ids: list[str]) -> None:
+        if self._refreshing_disk_sizes or monotonic() - self._disk_sizes_checked_at < 60:
+            return
+
+        self._refreshing_disk_sizes = True
+        self._disk_sizes_checked_at = monotonic()
+        try:
+            if not container_ids:
+                self._disk_sizes.clear()
+                return
+            data = await self._request_json(
+                client=client,
+                method="GET",
+                path="/containers/json",
+                params={"all": "true", "size": "true", "filters": json.dumps({"id": container_ids})},
+            )
+            if isinstance(data, list):
+                self._disk_sizes = {
+                    item["Id"]: (
+                        self._nonnegative_counter(item.get("SizeRootFs")),
+                        self._nonnegative_counter(item.get("SizeRw")),
+                    )
+                    for item in data
+                    if isinstance(item, dict) and isinstance(item.get("Id"), str)
+                }
+        except (httpx.HTTPError, ValueError):
+            # Preserve the last measurements if Docker cannot refresh disk sizes.
+            pass
+        finally:
+            self._refreshing_disk_sizes = False
 
     async def get_restart_target(self, container_id: str) -> tuple[str, str, str]:
         async with self._create_client() as client:
@@ -269,6 +314,8 @@ class DockerClient:
             cpu_percent = self._calculate_cpu_percent(stats_data)
             memory_usage_bytes, memory_limit_bytes, memory_percent = self._calculate_memory(stats_data)
 
+            disk_read, disk_write, network_rx, network_tx = self._calculate_io(stats_data)
+
             return ContainerStatus(
                 id=container_id[:12],
                 name=container_name,
@@ -281,6 +328,10 @@ class DockerClient:
                 memory_usage_bytes=memory_usage_bytes,
                 memory_limit_bytes=memory_limit_bytes,
                 memory_percent=memory_percent,
+                disk_read_bytes=disk_read,
+                disk_write_bytes=disk_write,
+                network_rx_bytes=network_rx,
+                network_tx_bytes=network_tx,
                 started_at=started_at,
             )
         except Exception:
@@ -617,6 +668,47 @@ class DockerClient:
                 online_cpus = 1.0
 
         return round((cpu_delta / system_delta) * online_cpus * 100.0, 2)
+
+    @staticmethod
+    def _nonnegative_counter(value: Any) -> int | None:
+        return value if type(value) is int and value >= 0 else None
+
+    def _calculate_io(
+        self, stats: dict[str, Any] | None,
+    ) -> tuple[int | None, int | None, int | None, int | None]:
+        if stats is None:
+            return None, None, None, None
+
+        block_io = stats.get("blkio_stats")
+        entries = block_io.get("io_service_bytes_recursive") if isinstance(block_io, dict) else None
+        disk_read = disk_write = None
+        if isinstance(entries, list):
+            disk_read = disk_write = 0
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                value = self._nonnegative_counter(entry.get("value"))
+                operation = str(entry.get("op", "")).lower()
+                if value is not None:
+                    if operation == "read":
+                        disk_read += value
+                    elif operation == "write":
+                        disk_write += value
+
+        networks = stats.get("networks")
+        network_rx = network_tx = None
+        if isinstance(networks, dict):
+            for interface in networks.values():
+                if not isinstance(interface, dict):
+                    continue
+                rx = self._nonnegative_counter(interface.get("rx_bytes"))
+                tx = self._nonnegative_counter(interface.get("tx_bytes"))
+                if rx is not None:
+                    network_rx = (network_rx or 0) + rx
+                if tx is not None:
+                    network_tx = (network_tx or 0) + tx
+
+        return disk_read, disk_write, network_rx, network_tx
 
     def _calculate_memory(
         self,
