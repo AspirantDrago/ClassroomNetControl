@@ -119,7 +119,7 @@
     padding: 12px 14px;
     border-bottom: 1px solid #1f2937;
     text-align: left;
-    vertical-align: top;
+    vertical-align: middle;
 }
 
 .maintenance-table th {
@@ -568,6 +568,7 @@
 }
 
 .maintenance-io,
+.maintenance-cpu,
 .maintenance-table th {
     white-space: nowrap;
 }

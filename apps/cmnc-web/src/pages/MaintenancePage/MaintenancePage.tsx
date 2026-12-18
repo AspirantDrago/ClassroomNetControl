@@ -568,7 +568,7 @@ export function MaintenancePage() {
                                         {formatHealth(container.health)}
                                     </span>
                                 </td>
-                                <td>{formatPercent(container.cpu_percent)}</td>
+                                <td className="maintenance-cpu">{formatPercent(container.cpu_percent)}</td>
                                 <td className="maintenance-io">{formatOptionalBytes(container.memory_usage_bytes)}</td>
                                 <td className="maintenance-io">
                                     {formatOptionalBytes(container.disk_size_bytes)}
