@@ -585,3 +585,50 @@
     letter-spacing: normal;
     text-transform: none;
 }
+
+.maintenance-volumes h3 {
+    margin: 0 0 12px;
+}
+
+.maintenance-volumes-table {
+    min-width: 760px;
+}
+
+.maintenance-volumes-table tbody th {
+    max-width: 320px;
+    color: inherit;
+    font-size: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.maintenance-volumes-table tbody td {
+    white-space: nowrap;
+}
+
+.maintenance-volume-sort {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+}
+
+.maintenance-volume-tag {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 4px 9px;
+    background: #374151;
+    color: #d1d5db;
+    font-size: 13px;
+}
+
+.maintenance-volume-tag--attached {
+    background: #064e3b;
+    color: #a7f3d0;
+}

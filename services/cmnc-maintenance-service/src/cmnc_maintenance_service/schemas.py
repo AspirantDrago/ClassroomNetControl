@@ -38,9 +38,21 @@ class HostResources(BaseModel):
     memory_used_bytes: int | None = None
 
 
+class VolumeMount(BaseModel):
+    container: str
+    destination: str
+
+
+class VolumeStatus(BaseModel):
+    name: str
+    size_bytes: int | None = None
+    mounts: list[VolumeMount]
+
+
 class ContainersStatusResponse(BaseModel):
     containers: list[ContainerStatus]
     host: HostResources
+    volumes: list[VolumeStatus] | None = None
 
 
 class ContainerRestartResponse(BaseModel):

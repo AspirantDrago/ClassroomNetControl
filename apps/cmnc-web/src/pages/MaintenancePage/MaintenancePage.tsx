@@ -6,6 +6,7 @@ import {
     getMaintenanceContainers,
     restartMaintenanceContainer,
     uploadMaintenanceDatabaseBackup,
+    type DockerVolumeStatus,
     type MaintenanceContainerStatus,
     type MaintenanceHostResources,
 } from "../../api";
@@ -32,6 +33,7 @@ type RestartDialogState = {
 };
 
 export function MaintenancePage() {
+    const [volumes, setVolumes] = useState<DockerVolumeStatus[] | null | undefined>(undefined);
     const [host, setHost] = useState<MaintenanceHostResources | null>(null);
     const [containers, setContainers] = useState<MaintenanceContainerStatus[]>([]);
     const [loading, setLoading] = useState(false);
@@ -60,6 +62,7 @@ export function MaintenancePage() {
             if (requestId === containerStatusRequestRef.current) {
                 setContainers(mergeRestartStatuses(data.containers, pendingRestartStatusesRef.current));
                 setHost(data.host ?? null);
+                setVolumes(data.volumes ?? null);
             }
         } catch (err) {
             setError(extractErrorDetail(err));
@@ -303,6 +306,7 @@ export function MaintenancePage() {
                 if (!cancelled && requestId === containerStatusRequestRef.current) {
                     setContainers(mergeRestartStatuses(data.containers, pendingRestartStatusesRef.current));
                     setHost(data.host ?? null);
+                    setVolumes(data.volumes ?? null);
                 }
             } catch (err) {
                 if (!cancelled) {
@@ -328,6 +332,7 @@ export function MaintenancePage() {
                     if (!cancelled && requestId === containerStatusRequestRef.current) {
                         setContainers(mergeRestartStatuses(data.containers, pendingRestartStatusesRef.current));
                         setHost(data.host ?? null);
+                        setVolumes(data.volumes ?? null);
                     }
                 })
                 .catch(() => {
@@ -601,6 +606,8 @@ export function MaintenancePage() {
                     </tbody>
                 </table>
             </div>
+
+            <DockerVolumesTable volumes={volumes} />
 
             {restartDialog && (
                 <RestartContainerDialog dialog={restartDialog}
@@ -1059,5 +1066,68 @@ function ResourceGauge({ title, usage, total, hostUsage, format, otherLabel }: {
                 </span>
             </div>
         </div>
+    );
+}
+
+
+function DockerVolumesTable({ volumes }: { volumes: DockerVolumeStatus[] | null | undefined }) {
+    const [ascending, setAscending] = useState(false);
+    const sorted = [...(volumes ?? [])].sort((a, b) => {
+        if (a.size_bytes == null) return b.size_bytes == null ? a.name.localeCompare(b.name) : 1;
+        if (b.size_bytes == null) return -1;
+        return (ascending ? a.size_bytes - b.size_bytes : b.size_bytes - a.size_bytes) || a.name.localeCompare(b.name);
+    });
+
+    return (
+        <section className="maintenance-volumes">
+            <h3 id="maintenance-volumes-title">Тома Docker</h3>
+            <div className="maintenance-table-wrap" role="region" aria-labelledby="maintenance-volumes-title" tabIndex={0}>
+                <table className="maintenance-table maintenance-volumes-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Том</th>
+                            <th scope="col">Состояние</th>
+                            <th scope="col" aria-sort={ascending ? "ascending" : "descending"}>
+                                <button type="button" className="maintenance-volume-sort" onClick={() => setAscending(value => !value)}>
+                                    Размер <span aria-hidden="true">{ascending ? "↑" : "↓"}</span>
+                                </button>
+                            </th>
+                            <th scope="col">Контейнеры</th>
+                            <th scope="col">Путь в контейнере</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {sorted.map(volume => (
+                            <tr key={volume.name}>
+                                <th scope="row">{volume.name}</th>
+                                <td>
+                                    <span className={volume.mounts.length > 0 ? "maintenance-volume-tag maintenance-volume-tag--attached" : "maintenance-volume-tag"}>
+                                        {volume.mounts.length > 0 ? "Подключён" : "Не подключён"}
+                                    </span>
+                                </td>
+                                <td>{formatOptionalBytes(volume.size_bytes)}</td>
+                                <td>
+                                    {volume.mounts.length === 0 ? "—" : volume.mounts.map((mount) => (
+                                        <div key={JSON.stringify([mount.container, mount.destination])}>{mount.container}</div>
+                                    ))}
+                                </td>
+                                <td>
+                                    {volume.mounts.length === 0 ? "—" : volume.mounts.map((mount) => (
+                                        <div key={JSON.stringify([mount.container, mount.destination])}>{mount.destination}</div>
+                                    ))}
+                                </td>
+                            </tr>
+                        ))}
+                        {sorted.length === 0 && (
+                            <tr>
+                                <td colSpan={5} className="maintenance-empty">
+                                    {volumes === undefined ? "Загрузка…" : volumes === null ? "Не удалось получить список томов." : "Тома не найдены."}
+                                </td>
+                            </tr>
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        </section>
     );
 }

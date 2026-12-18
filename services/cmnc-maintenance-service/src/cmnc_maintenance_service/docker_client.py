@@ -2,13 +2,14 @@ import asyncio
 import io
 import json
 import tarfile
+from collections import defaultdict
 from datetime import datetime, timezone
 from time import monotonic
 from typing import Any, Literal
 
 import httpx
 
-from cmnc_maintenance_service.schemas import ContainerStatus
+from cmnc_maintenance_service.schemas import ContainerStatus, VolumeMount, VolumeStatus
 
 
 class DockerClient:
@@ -24,8 +25,11 @@ class DockerClient:
         self._disk_sizes: dict[str, tuple[int | None, int | None]] = {}
         self._disk_sizes_checked_at = float("-inf")
         self._refreshing_disk_sizes = False
+        self._volume_sizes: dict[str, int | None] = {}
+        self._volume_sizes_checked_at = float("-inf")
+        self._volume_sizes_task: asyncio.Task[None] | None = None
 
-    async def get_containers_status(self) -> list[ContainerStatus]:
+    async def get_containers_status(self) -> tuple[list[ContainerStatus], list[VolumeStatus] | None]:
         async with self._create_client() as client:
             containers = await self._request_json(
                 client=client,
@@ -62,9 +66,10 @@ class DockerClient:
                     )
                 )
 
-            statuses, _ = await asyncio.gather(
+            statuses, _, volumes = await asyncio.gather(
                 asyncio.gather(*tasks),
                 self._refresh_disk_sizes(client, container_ids),
+                self._get_volumes_status(client, containers),
             )
 
         sizes_by_short_id = {container_id[:12]: self._disk_sizes.get(container_id) for container_id in container_ids}
@@ -74,7 +79,73 @@ class DockerClient:
 
         result = [status for status in statuses if status is not None]
         result.sort(key=lambda container: container.name)
-        return result
+        return result, volumes
+
+    async def _get_volumes_status(
+        self, client: httpx.AsyncClient, containers: list[Any],
+    ) -> list[VolumeStatus] | None:
+        try:
+            data = await self._request_json(client=client, method="GET", path="/volumes")
+        except (httpx.HTTPError, ValueError):
+            return None
+        if not isinstance(data, dict) or "Volumes" not in data:
+            return None
+
+        volumes = data["Volumes"]
+        if volumes is None or volumes == []:
+            self._volume_sizes = {}
+            return []
+        if not isinstance(volumes, list):
+            return None
+
+        mounts_by_volume: dict[str, list[VolumeMount]] = defaultdict(list)
+        for container in containers:
+            if not isinstance(container, dict) or not isinstance(container.get("Mounts"), list):
+                continue
+            for mount in container["Mounts"]:
+                if not isinstance(mount, dict) or mount.get("Type") != "volume":
+                    continue
+                name = mount.get("Name")
+                destination = mount.get("Destination")
+                if isinstance(name, str) and isinstance(destination, str):
+                    mounts_by_volume[name].append(
+                        VolumeMount(container=self._get_container_name(container), destination=destination)
+                    )
+
+        names = {item["Name"] for item in volumes if isinstance(item, dict) and isinstance(item.get("Name"), str)}
+        if self._volume_sizes_task is None or self._volume_sizes_task.done():
+            if monotonic() - self._volume_sizes_checked_at >= 300:
+                self._volume_sizes_checked_at = monotonic()
+                self._volume_sizes_task = asyncio.create_task(self._refresh_volume_sizes())
+
+        return [
+            VolumeStatus(
+                name=name,
+                size_bytes=self._volume_sizes.get(name),
+                mounts=sorted(mounts_by_volume[name], key=lambda mount: (mount.container, mount.destination)),
+            )
+            for name in sorted(names)
+        ]
+
+    async def _refresh_volume_sizes(self) -> None:
+        try:
+            async with self._create_client(timeout_seconds=30.0) as client:
+                data = await self._request_json(
+                    client=client, method="GET", path="/system/df", params={"type": "volume", "verbose": "true"},
+                )
+        except (httpx.HTTPError, ValueError):
+            return
+        if not isinstance(data, dict):
+            return
+        volume_usage = data.get("VolumeUsage")
+        items = volume_usage.get("Items") if isinstance(volume_usage, dict) else data.get("Volumes")
+        if not isinstance(items, list):
+            return
+        self._volume_sizes = {
+            item["Name"]: self._nonnegative_counter(item["UsageData"].get("Size"))
+            for item in items
+            if isinstance(item, dict) and isinstance(item.get("Name"), str) and isinstance(item.get("UsageData"), dict)
+        }
 
     async def _refresh_disk_sizes(self, client: httpx.AsyncClient, container_ids: list[str]) -> None:
         if self._refreshing_disk_sizes or monotonic() - self._disk_sizes_checked_at < 60:

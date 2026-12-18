@@ -1015,9 +1015,16 @@ export type MaintenanceHostResources = {
     memory_used_bytes: number | null;
 };
 
+export type DockerVolumeStatus = {
+    name: string;
+    size_bytes: number | null;
+    mounts: { container: string; destination: string }[];
+};
+
 export type MaintenanceContainersResponse = {
     containers: MaintenanceContainerStatus[];
     host?: MaintenanceHostResources;
+    volumes?: DockerVolumeStatus[] | null;
 };
 
 export function getMaintenanceContainers(): Promise<MaintenanceContainersResponse> {
