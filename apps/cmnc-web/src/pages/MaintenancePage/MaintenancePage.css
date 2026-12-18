@@ -577,3 +577,10 @@
     font-size: 13px;
     color: #9ca3af;
 }
+
+.maintenance-disk-heading span {
+    display: block;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+}

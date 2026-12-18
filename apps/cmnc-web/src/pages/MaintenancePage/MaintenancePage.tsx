@@ -506,7 +506,10 @@ export function MaintenancePage() {
                             <th>Health</th>
                             <th>CPU</th>
                             <th>Память</th>
-                            <th title="Файлы образа и записываемого слоя, без подключённых томов">На диске</th>
+                            <th className="maintenance-disk-heading" title="Файлы образа и записываемого слоя, без подключённых томов">
+                                На диске
+                                <span>(Записываемый слой)</span>
+                            </th>
                             <th title="Накопленные счётчики чтения и записи на блочных устройствах">Дисковый ввод/вывод</th>
                             <th title="Накопленные счётчики приёма и передачи">Сетевой ввод/вывод</th>
                             <th>Docker status</th>
@@ -566,11 +569,11 @@ export function MaintenancePage() {
                                     </span>
                                 </td>
                                 <td>{formatPercent(container.cpu_percent)}</td>
-                                <td>{formatMemory(container)}</td>
+                                <td className="maintenance-io">{formatOptionalBytes(container.memory_usage_bytes)}</td>
                                 <td className="maintenance-io">
                                     {formatOptionalBytes(container.disk_size_bytes)}
                                     {container.disk_writable_bytes != null && (
-                                        <span>Записываемый слой {formatBytes(container.disk_writable_bytes)}</span>
+                                        <span>({formatBytes(container.disk_writable_bytes)})</span>
                                     )}
                                 </td>
                                 <td className="maintenance-io">
@@ -936,20 +939,6 @@ function formatPercent(value: number | null): string {
     }
 
     return `${value.toFixed(2)} %`;
-}
-
-function formatMemory(container: MaintenanceContainerStatus): string {
-    if (container.memory_usage_bytes === null) {
-        return "-";
-    }
-
-    const usage = formatBytes(container.memory_usage_bytes);
-
-    if (container.memory_limit_bytes === null || container.memory_percent === null) {
-        return usage;
-    }
-
-    return `${usage} / ${formatBytes(container.memory_limit_bytes)} (${container.memory_percent.toFixed(2)} %)`;
 }
 
 function formatOptionalBytes(bytes?: number | null): string {
