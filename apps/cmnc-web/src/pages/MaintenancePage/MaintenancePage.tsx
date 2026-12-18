@@ -7,6 +7,7 @@ import {
     restartMaintenanceContainer,
     uploadMaintenanceDatabaseBackup,
     type MaintenanceContainerStatus,
+    type MaintenanceHostResources,
 } from "../../api";
 import { REFRESH_INTERVALS } from "../../config/refreshIntervals";
 import "./MaintenancePage.css";
@@ -31,6 +32,7 @@ type RestartDialogState = {
 };
 
 export function MaintenancePage() {
+    const [host, setHost] = useState<MaintenanceHostResources | null>(null);
     const [containers, setContainers] = useState<MaintenanceContainerStatus[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -57,6 +59,7 @@ export function MaintenancePage() {
             const data = await getMaintenanceContainers();
             if (requestId === containerStatusRequestRef.current) {
                 setContainers(mergeRestartStatuses(data.containers, pendingRestartStatusesRef.current));
+                setHost(data.host ?? null);
             }
         } catch (err) {
             setError(extractErrorDetail(err));
@@ -299,6 +302,7 @@ export function MaintenancePage() {
 
                 if (!cancelled && requestId === containerStatusRequestRef.current) {
                     setContainers(mergeRestartStatuses(data.containers, pendingRestartStatusesRef.current));
+                    setHost(data.host ?? null);
                 }
             } catch (err) {
                 if (!cancelled) {
@@ -323,6 +327,7 @@ export function MaintenancePage() {
                 .then((data) => {
                     if (!cancelled && requestId === containerStatusRequestRef.current) {
                         setContainers(mergeRestartStatuses(data.containers, pendingRestartStatusesRef.current));
+                        setHost(data.host ?? null);
                     }
                 })
                 .catch(() => {
@@ -374,36 +379,21 @@ export function MaintenancePage() {
     ]);
 
     const totals = useMemo(() => {
-        const runningCount = containers.filter((container) => container.state === "running").length;
-        const stoppedCount = containers.filter((container) =>
-            ["exited", "dead", "removing"].includes(container.state),
-        ).length;
-        const startingCount = containers.filter((container) =>
-            ["created", "restarting"].includes(container.state) || container.health === "starting",
-        ).length;
+        const isStarting = (container: MaintenanceContainerStatus) =>
+            ["created", "restarting"].includes(container.state) || (container.state === "running" && container.health === "starting");
+        const runningCount = containers.filter(container => container.state === "running" && !isStarting(container)).length;
+        const stoppedCount = containers.filter(container => ["exited", "dead", "removing"].includes(container.state)).length;
+        const startingCount = containers.filter(isStarting).length;
 
-        const totalCpuPercent = containers.reduce((sum, container) => {
-            return sum + (container.cpu_percent ?? 0);
-        }, 0);
-
-        const totalMemoryUsageBytes = containers.reduce((sum, container) => {
-            return sum + (container.memory_usage_bytes ?? 0);
-        }, 0);
-
-        const memoryLimitBytes =
-            containers.find((container) => container.memory_limit_bytes != null)?.memory_limit_bytes ?? 0;
-
-        const totalMemoryPercent = (memoryLimitBytes != 0) ?
-            (100 * totalMemoryUsageBytes / memoryLimitBytes) : 0;
+        const cpu = containers.reduce((sum, container) => sum + (container.cpu_percent ?? 0), 0) / 100;
+        const memory = containers.reduce((sum, container) => sum + (container.memory_usage_bytes ?? 0), 0);
 
         return {
             runningCount,
             stoppedCount,
             startingCount,
-            totalCpuPercent,
-            totalMemoryUsageBytes,
-            totalMemoryPercent,
-            memoryLimitBytes,
+            cpu,
+            memory,
         };
     }, [containers]);
 
@@ -475,29 +465,32 @@ export function MaintenancePage() {
             <div className="maintenance-summary">
                 <div className="maintenance-summary__item">
                     <span>Запущено</span>
-                    <strong>{totals.runningCount}</strong>
+                    <strong className={"maintenance-count--running"}>{totals.runningCount}</strong>
                 </div>
                 <div className="maintenance-summary__item">
                     <span>Запускается</span>
-                    <strong>{totals.startingCount}</strong>
+                    <strong className={totals.startingCount > 0 ? "maintenance-count--starting" : undefined}>{totals.startingCount}</strong>
                 </div>
                 <div className="maintenance-summary__item">
                     <span>Остановлено</span>
-                    <strong>{totals.stoppedCount}</strong>
+                    <strong className={totals.stoppedCount > 0 ? "maintenance-count--stopped" : undefined}>{totals.stoppedCount}</strong>
                 </div>
-                <div className="maintenance-summary__item">
-                    <span>Потребление CPU</span>
-                    <strong>{formatPercent(totals.totalCpuPercent)}</strong>
-                </div>
-                <div className="maintenance-summary__item">
-                    <span>Потребление памяти</span>
-                    <strong>{formatBytes(totals.totalMemoryUsageBytes)}</strong>
-                    <strong>({formatPercent(totals.totalMemoryPercent)})</strong>
-                </div>
-                <div className="maintenance-summary__item">
-                    <span>Всего памяти</span>
-                    <strong>{formatBytes(totals.memoryLimitBytes)}</strong>
-                </div>
+                <ResourceGauge
+                    title="CPU"
+                    usage={totals.cpu}
+                    total={host?.cpu_total_cores}
+                    hostUsage={host?.cpu_used_cores}
+                    format={formatCpu}
+                    otherLabel="Остальные процессы"
+                />
+                <ResourceGauge
+                    title="ОЗУ"
+                    usage={totals.memory}
+                    total={host?.memory_total_bytes}
+                    hostUsage={host?.memory_used_bytes}
+                    format={formatGigabytes}
+                    otherLabel="Занято для других нужд"
+                />
             </div>
 
             {restartMessage && <div className="maintenance-restart-message" role="status">{restartMessage}</div>}
@@ -979,4 +972,82 @@ function buildFallbackBackupFilename(): string {
         pad(now.getSeconds()),
         ".tar",
     ].join("");
+}
+
+
+const resourceNumber = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+
+const cpuNumber = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function formatCpu(cores: number) {
+    return cpuNumber.format(cores);
+}
+
+function formatGigabytes(bytes: number) {
+    return resourceNumber.format(bytes / 1024 ** 3) + " ГБ";
+}
+
+function ResourceGauge({ title, usage, total, hostUsage, format, otherLabel }: {
+    title: string;
+    usage: number;
+    total?: number | null;
+    hostUsage?: number | null;
+    format: (value: number) => string;
+    otherLabel: string;
+}) {
+    const share = total && total > 0 ? Math.min(usage / total, 1) : 0;
+    const otherUsage = hostUsage == null ? null : Math.max(0, hostUsage - usage);
+    const otherShare = total && total > 0 && otherUsage != null ? Math.min(otherUsage / total, 1 - share) : 0;
+    const centerX = 110;
+    const centerY = 103;
+    const radius = 94;
+    const outerRadius = radius + 32.5 / 2;
+    const arc = "M 16 103 A 94 94 0 0 1 204 103";
+    const otherAngle = Math.PI * otherShare;
+    const sectorEndX = centerX + outerRadius * Math.cos(otherAngle);
+    const sectorEndY = centerY - outerRadius * Math.sin(otherAngle);
+    const otherSector = [
+        "M", centerX, centerY,
+        "H", centerX + outerRadius,
+        "A", outerRadius, outerRadius, 0, 0, 0, sectorEndX, sectorEndY,
+        "Z",
+    ].join(" ");
+
+    return (
+        <div className="maintenance-summary__item maintenance-gauge">
+            <h3>{title}</h3>
+            <div className="maintenance-gauge__dial">
+                <svg viewBox="-2 -9 224 121" role="img" aria-label={title + " — шкала нагрузки"}>
+                    <path className="maintenance-gauge__track" d={arc} />
+                    {share > 0 && (
+                        <path className="maintenance-gauge__cmnc" d={arc} pathLength={1} strokeDasharray={share + " 1"}>
+                            <title>{"CMNC — " + format(usage)}</title>
+                        </path>
+                    )}
+                    {otherShare > 0 && otherUsage != null && (
+                        <path className="maintenance-gauge__other" d={otherSector}>
+                            <title>{otherLabel + " — " + format(otherUsage)}</title>
+                        </path>
+                    )}
+                    {total != null && total > 0 && (
+                        <g className="maintenance-gauge__needle" aria-hidden="true">
+                            <path d="M 28 103 L 110 99 L 110 107 Z"
+                                transform={`rotate(${share * 180} ${centerX} ${centerY})`} />
+                            <circle cx={centerX} cy={centerY} r={6} />
+                        </g>
+                    )}
+                </svg>
+                <div className="maintenance-gauge__values">
+                    <strong title="Потребление CMNC">{format(usage)}</strong>
+                    <strong title="Всего">{total == null ? "—" : format(total)}</strong>
+                </div>
+            </div>
+            <div className="maintenance-gauge__legend">
+                <span className="maintenance-gauge__legend-cmnc">CMNC</span>
+                <span className="maintenance-gauge__legend-other">
+                    {otherLabel}{otherUsage == null ? " — нет данных" : " — " + format(otherUsage)}
+                </span>
+            </div>
+        </div>
+    );
 }

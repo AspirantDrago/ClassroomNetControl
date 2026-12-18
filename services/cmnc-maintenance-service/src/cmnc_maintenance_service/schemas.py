@@ -25,8 +25,16 @@ class ContainerStatus(BaseModel):
     restart_error: str | None = None
 
 
+class HostResources(BaseModel):
+    cpu_total_cores: int | None = None
+    cpu_used_cores: float | None = None
+    memory_total_bytes: int | None = None
+    memory_used_bytes: int | None = None
+
+
 class ContainersStatusResponse(BaseModel):
     containers: list[ContainerStatus]
+    host: HostResources
 
 
 class ContainerRestartResponse(BaseModel):

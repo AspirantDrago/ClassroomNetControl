@@ -10,6 +10,7 @@ from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from cmnc_maintenance_service.docker_client import DockerClient
+from cmnc_maintenance_service.host_resources import get_host_resources
 from cmnc_maintenance_service.schemas import (
     ContainerLogsResponse,
     ContainerRestartResponse,
@@ -63,7 +64,7 @@ async def get_containers_status() -> ContainersStatusResponse:
     pending_at_start = set(pending_restarts)
     generations_at_start = restart_generations.copy()
     try:
-        containers = await docker_client.get_containers_status()
+        containers, host = await asyncio.gather(docker_client.get_containers_status(), get_host_resources())
     except Exception as exc:
         raise HTTPException(
             status_code=502,
@@ -81,7 +82,7 @@ async def get_containers_status() -> ContainersStatusResponse:
             container.state = "restarting"
             container.state_label = "запускается"
             container.health = "starting"
-    return ContainersStatusResponse(containers=containers)
+    return ContainersStatusResponse(containers=containers, host=host)
 
 
 pending_restarts: set[str] = set()

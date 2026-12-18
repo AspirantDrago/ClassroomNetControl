@@ -1002,8 +1002,16 @@ export type MaintenanceContainerStatus = {
     restart_error?: string | null;
 };
 
+export type MaintenanceHostResources = {
+    cpu_total_cores: number | null;
+    cpu_used_cores: number | null;
+    memory_total_bytes: number | null;
+    memory_used_bytes: number | null;
+};
+
 export type MaintenanceContainersResponse = {
     containers: MaintenanceContainerStatus[];
+    host?: MaintenanceHostResources;
 };
 
 export function getMaintenanceContainers(): Promise<MaintenanceContainersResponse> {

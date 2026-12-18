@@ -500,3 +500,59 @@
         flex-direction: column;
     }
 }
+
+.maintenance-count--running { color: #4ade80; }
+.maintenance-count--starting { color: #facc15; }
+.maintenance-count--stopped { color: #f87171; }
+
+.maintenance-gauge h3 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.maintenance-gauge__dial {
+    width: min(100%, 220px);
+    margin: 6px auto 8px;
+}
+
+.maintenance-gauge svg {
+    display: block;
+    width: 100%;
+    fill: none;
+    stroke-width: 32.5;
+}
+
+.maintenance-gauge__track { stroke: #253244; }
+.maintenance-gauge__cmnc { stroke: #4ade80; }
+.maintenance-gauge__other { fill: #9ca3af; }
+.maintenance-gauge__needle { fill: #f3f4f6; }
+
+.maintenance-gauge__values,
+.maintenance-gauge__legend {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.maintenance-gauge__values strong {
+    margin-top: 0;
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+}
+
+.maintenance-gauge__legend {
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.maintenance-gauge__legend span::before {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: 50%;
+    content: "";
+}
+
+.maintenance-gauge__legend-cmnc::before { background: #4ade80; }
+.maintenance-gauge__legend-other::before { background: #9ca3af; }
