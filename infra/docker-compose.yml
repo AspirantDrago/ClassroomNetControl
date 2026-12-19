@@ -25,7 +25,7 @@ services:
       start_interval: 2s
 
   cmnc-rabbitmq:
-    image: rabbitmq:4.4.1-management-alpine
+    image: rabbitmq:4.4.2-management-alpine
     container_name: cmnc-rabbitmq
     restart: unless-stopped
     environment:

@@ -1,4 +1,4 @@
-FROM node:26.14.0-alpine3.24 AS build
+FROM node:26.15.1-alpine3.24 AS build
 
 WORKDIR /app
 
@@ -38,7 +38,7 @@ ENV VITE_BUILD_INFO=${CMNC_BUILD_INFO}
 RUN npm run build
 
 
-FROM nginx:1.31.9-alpine3.24-slim
+FROM nginx:1.31.11-alpine3.24-slim
 
 ARG CMNC_BUILD_INFO
 ENV CMNC_BUILD_INFO=${CMNC_BUILD_INFO}

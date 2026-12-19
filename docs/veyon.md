@@ -2,7 +2,7 @@
 
 ## Состав
 
-- `cmnc-veyon-proxy` — отдельный Veyon WebAPI Proxy 4.11.6 на Ubuntu 24.04.
+- `cmnc-veyon-proxy` — отдельный Veyon WebAPI Proxy 4.11.7 на Ubuntu 24.04.
   Используется официальный deb-пакет Veyon с закреплённой SHA-256, а не устаревший
   опубликованный образ. Он принимает WebAPI-запросы и подключается к Veyon Server на ПК.
 - `cmnc-veyon-service` — хранение ключей, выбор ключа, соединения с устройствами,
@@ -18,7 +18,7 @@ Veyon влияет только на экран и управление пита
 
 Официальные материалы: [WebAPI](https://docs.veyon.io/en/latest/developer/webapi.html),
 [WebAPI Proxy](https://github.com/veyon/webapi-proxy),
-[релиз Veyon 4.11.6](https://github.com/veyon/veyon/releases/tag/v4.11.6).
+[релиз Veyon 4.11.7](https://github.com/veyon/veyon/releases/tag/v4.11.7).
 
 ## Настройка ключа
 

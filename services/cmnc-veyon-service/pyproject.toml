@@ -2,10 +2,10 @@
 name = "cmnc-veyon-service"
 version = "0.1.0"
 description = "Veyon screen and power integration for ClassroomMikrotikNetControl"
-requires-python = "==3.15.2"
+requires-python = "==3.15.3"
 dependencies = [
-    "fastapi==0.165.1",
-    "uvicorn[standard]==0.55.0",
+    "fastapi==0.168.3",
+    "uvicorn[standard]==0.58.0",
     "pydantic==2.14.4",
     "httpx==0.29.0",
     "cryptography==51.0.1",
@@ -16,5 +16,5 @@ dependencies = [
 cmnc-contracts = { workspace = true }
 
 [build-system]
-requires = ["uv_build==0.13.13"]
+requires = ["uv_build==0.14.0"]
 build-backend = "uv_build"

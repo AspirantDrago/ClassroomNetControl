@@ -47,4 +47,7 @@ p = source / "CMakeLists.txt"
 p.write_text(p.read_text() + '\nif(WITH_CORE_ONLY)\nadd_subdirectory(plugins/webapi)\nendif()\n')
 
 p = plugin / "CMakeLists.txt"
-p.write_text(p.read_text() + "\ntarget_link_libraries(webapi PRIVATE vncclient)\n")
+p.write_text(p.read_text()
+    + "\ntarget_link_libraries(webapi PRIVATE vncclient)\n"
+    # LibVNCServer's bundled threading macros trigger GCC's -Wparentheses.
+    + "target_compile_options(webapi PRIVATE $<$<CXX_COMPILER_ID:GNU>:-Wno-error=parentheses>)\n")
