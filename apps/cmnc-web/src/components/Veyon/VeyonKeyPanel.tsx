@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { deleteVeyonKey, extractErrorDetail, getVeyonKey, saveVeyonKey } from "../../api";
+import { scrollExpandedSettings } from "../../utils/scrollExpandedSettings";
 import "./Veyon.css";
 
 export function VeyonKeyPanel({ scope, scopeId }: { scope: "router" | "classroom"; scopeId: number }) {
@@ -74,7 +75,7 @@ export function VeyonKeyPanel({ scope, scopeId }: { scope: "router" | "classroom
         </form>
     </>;
     return (
-        <details className="veyon-key-panel">
+        <details className="veyon-key-panel" onToggle={event => scrollExpandedSettings(event.currentTarget)}>
             <summary>Veyon — ключ аутентификации</summary>
             {content}
         </details>

@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { deleteLdapProfile, extractErrorDetail, getLdapProfile, saveLdapProfile, testLdapProfile, type LdapProfile } from "../api";
+import { scrollExpandedSettings } from "../utils/scrollExpandedSettings";
 import "./LdapProfilePanel.css";
 
 type Props = {scope: "router" | "classroom"; scopeId: number};
@@ -9,7 +10,10 @@ const emptyProfile: LdapProfile = {host: "", port: 636, base_dn: "", bind_user: 
 export function LdapProfilePanel(props: Props) {
     const [opened, setOpened] = useState(false);
     return <details className="ldap-profile-panel" onToggle={event => {
-        if (event.currentTarget.open) setOpened(true);
+        if (event.currentTarget.open) {
+            setOpened(true);
+            scrollExpandedSettings(event.currentTarget);
+        }
     }}>
         <summary>LDAP / Active Directory</summary>
         {opened && <LdapProfileForm {...props} />}
@@ -22,6 +26,11 @@ function LdapProfileForm({scope, scopeId}: Props) {
     const [password, setPassword] = useState("");
     const [busy, setBusy] = useState(true);
     const [loaded, setLoaded] = useState(false);
+    const formRef = useRef<HTMLFormElement>(null);
+
+    useLayoutEffect(() => {
+        if (loaded && formRef.current) scrollExpandedSettings(formRef.current);
+    }, [loaded]);
     const [ownProfile, setOwnProfile] = useState<LdapProfile | null>(null);
     const [notice, setNotice] = useState<{text: string; kind: "success" | "warning" | "error"} | null>(null);
     const feedback = notice && <p className={notice.kind === "error" ? "device-modal-error" : "ldap-profile-" + notice.kind}
@@ -107,7 +116,7 @@ function LdapProfileForm({scope, scopeId}: Props) {
                 : "Собственные настройки аудитории имеют приоритет над настройками MikroTik."}</p>
             <p>{ownProfile ? "Собственный профиль сохранён." : source === "router"
                 ? "Используется профиль MikroTik." : "Подключение LDAP не настроено."}</p>
-            <form className="ldap-profile-form" onSubmit={event => void save(event)}>
+            <form ref={formRef} className="ldap-profile-form" onSubmit={event => void save(event)}>
                 <fieldset disabled={busy}>
                     <label>Сервер LDAPS
                         <input required maxLength={253} placeholder="dc.example.org" autoCapitalize="none"
