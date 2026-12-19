@@ -2,6 +2,8 @@
     display: grid;
     gap: 2px;
     align-items: stretch;
+    overflow-x: auto;
+    padding-bottom: 4px;
 }
 
 .device-grid-cell {

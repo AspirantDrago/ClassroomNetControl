@@ -29,6 +29,8 @@ export function DeviceGrid(props: DeviceGridProps) {
             {deviceGrid.rowCount > 0 && deviceGrid.columnCount > 0 ? (
                 <section
                     className="device-grid"
+                    aria-label="Расположение устройств"
+                    tabIndex={0}
                     style={{
                         gridTemplateColumns: `repeat(${deviceGrid.columnCount}, 128px)`,
                     }}
