@@ -1,3 +1,4 @@
+import { ClassroomActionGroup } from "../ClassroomActionGroup";
 import { DemonstrationControls } from "./DemonstrationControls";
 import { CommandOutputDialog } from "./CommandOutputDialog";
 import { useNotify, bulkNotification } from "../Notifications/notificationContext";
@@ -16,7 +17,7 @@ const titles: Record<VeyonDeviceAction, string> = {
 
 export function ClassroomVeyonActions({classroomId, classroomName, targetCount, showPowerRow, veyonConfigured, role, disabled, onBusyChange, children}: {
     classroomId: number; classroomName: string; targetCount: number; showPowerRow: boolean; veyonConfigured: boolean;
-    role?: string; disabled: boolean; onBusyChange: (busy: boolean) => void; children: ReactNode;
+    role?: string; disabled: boolean; onBusyChange: (busy: boolean) => void; children: (close: () => void) => ReactNode;
 }) {
     const [outputDialog, setOutputDialog] = useState(false);
     const [dialog, setDialog] = useState<VeyonDeviceAction | null>(null);
@@ -38,41 +39,44 @@ export function ClassroomVeyonActions({classroomId, classroomName, targetCount, 
         } catch (err) { notify({context: classroomName, action: titles[payload.action], items: [extractErrorDetail(err)]}, "error"); }
         finally {setBusy(false); onBusyChange(false);}
     }
-    function button(action: VeyonDeviceAction, color: string, input = false) {
+    function button(close: () => void, action: VeyonDeviceAction, color: string, input = false) {
         return <button type="button" className={color} disabled={busy || disabled} onClick={() => {
             setError(null);
+            if (!input && !window.confirm(`${titles[action]}? ${description}`)) return;
+            close();
             if (input) setDialog(action);
-            else if (window.confirm(`${titles[action]}? ${description}`)) void send({action});
+            else void send({action});
         }}>{titles[action]}</button>;
     }
     return <>
-        {showPowerRow && <section className="classroom-action-row" aria-label="Питание">
-            <span className="classroom-action-label">Питание:</span>
-            <div className="classroom-actions">
-                {children}
+        {showPowerRow && <ClassroomActionGroup group="power" classroomName={classroomName}>
+            {close => <>
+                {children(close)}
                 {veyonConfigured && targetCount > 0 && <>
-                    {button("power-down-confirmed", "orange-button")}
-                    {button("power-down-delayed", "purple-button", true)}
+                    {button(close, "power-down-confirmed", "orange-button")}
+                    {button(close, "power-down-delayed", "purple-button", true)}
                 </>}
-            </div>
-        </section>}
+            </>}
+        </ClassroomActionGroup>}
         {veyonConfigured && targetCount > 0 && <>
-            <section className="classroom-action-row" aria-label="Авторизация">
-                <span className="classroom-action-label">Авторизация:</span>
-                <div className="classroom-actions">{button("login", "success-button", true)}{button("logout", "danger-button", true)}</div>
-            </section>
-            <section className="classroom-action-row" aria-label="Внимание">
-                <span className="classroom-action-label">Внимание:</span>
-                <div className="classroom-actions">{button("screen-off", "danger-button")}{button("screen-on", "success-button")}</div>
-            </section>
-            <section className="classroom-action-row" aria-label="Команды">
-                <span className="classroom-action-label">Команды:</span>
-                <div className="classroom-actions">{button("message", "success-button", true)}{button("website", "success-button", true)}{admin && button("command", "danger-button", true)}{admin && <button type="button" className="danger-button" disabled={busy || disabled} onClick={() => setOutputDialog(true)}>Команда с выводом всем</button>}</div>
-            </section>
-            {role === "superadmin" && <section className="classroom-action-row" aria-label="Демонстрация">
-                <span className="classroom-action-label">Демонстрация:</span>
-                <div className="classroom-actions"><DemonstrationControls scope="classrooms" targetId={classroomId} classroomId={classroomId} disabled={busy || disabled}/></div>
-            </section>}
+            <ClassroomActionGroup group="authorization" classroomName={classroomName}>
+                {close => <>{button(close, "login", "success-button", true)}{button(close, "logout", "danger-button", true)}</>}
+            </ClassroomActionGroup>
+            <ClassroomActionGroup group="attention" classroomName={classroomName}>
+                {close => <>{button(close, "screen-off", "danger-button")}{button(close, "screen-on", "success-button")}</>}
+            </ClassroomActionGroup>
+            <ClassroomActionGroup group="commands" classroomName={classroomName}>
+                {close => <>
+                    {button(close, "message", "success-button", true)}
+                    {button(close, "website", "success-button", true)}
+                    {admin && button(close, "command", "danger-button", true)}
+                    {admin && <button type="button" className="danger-button" disabled={busy || disabled}
+                        onClick={() => { close(); setOutputDialog(true); }}>Команда с выводом всем</button>}
+                </>}
+            </ClassroomActionGroup>
+            {role === "superadmin" && <ClassroomActionGroup group="demonstration" classroomName={classroomName}>
+                {() => <DemonstrationControls scope="classrooms" targetId={classroomId} classroomId={classroomId} disabled={busy || disabled} />}
+            </ClassroomActionGroup>}
         </>}
         {veyonConfigured && outputDialog && <CommandOutputDialog scope="classrooms" targetId={classroomId} title={classroomName} onClose={() => setOutputDialog(false)}/>}
         {error && !dialog && <div className="device-modal-error" role="alert">{error}</div>}

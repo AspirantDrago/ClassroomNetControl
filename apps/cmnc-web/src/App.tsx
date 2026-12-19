@@ -1117,7 +1117,7 @@ export function App() {
                                         />
                                     ))}
 
-                                <div className="classroom-device-actions">
+                                <div className="classroom-action-tiles">
                                     {(canBlockClassroomWan || canAllowClassroomWan) && (
                                         <ClassroomInternetActions
                                             key={dashboard.classroom.id}
@@ -1132,26 +1132,28 @@ export function App() {
                                         targetCount={dashboard.devices.filter(device => device.is_pinned && !device.is_non_pc && !device.veyon_bulk_protected).length}
                                         showPowerRow={hasPowerDownTargets || hasWakeTargets} role={principal.role}
                                         disabled={busyPower || dashboard.classroom.id !== selectedClassroomId} onBusyChange={setBusyPower}>
+                                            {close => <>
                                                 {hasPowerDownTargets && <button className="danger-button"
                                                     disabled={busyPower || dashboard.classroom.id !== selectedClassroomId}
-                                                    onClick={() => void handleClassroomPower("power-down")}>
+                                                    onClick={() => { close(); void handleClassroomPower("power-down"); }}>
                                                     {busyClassroomPowerAction === "power-down" ? "Отправка команды..." : "Выключить все"}
                                                 </button>}
                                                 {hasPowerDownTargets && <button className="secondary-button"
                                                     disabled={busyPower || dashboard.classroom.id !== selectedClassroomId}
-                                                    onClick={() => void handleClassroomPower("reboot")}>
+                                                    onClick={() => { close(); void handleClassroomPower("reboot"); }}>
                                                     {busyClassroomPowerAction === "reboot" ? "Отправка команды..." : "Перезагрузить всё"}
                                                 </button>}
                                                 {hasWakeTargets && <button className="success-button"
                                                     disabled={busyWakeAction !== null || dashboard.classroom.id !== selectedClassroomId}
-                                                    onClick={() => void handleWake()}>
+                                                    onClick={() => { close(); void handleWake(); }}>
                                                     {busyWakeAction === "all" ? "Отправка WoL..." : "Разбудить всё"}
                                                 </button>}
                                                 {hasPowerDownTargets && (principal.role === "admin" || principal.role === "superadmin") && <button className="danger-button"
                                                     disabled={busyPower || dashboard.classroom.id !== selectedClassroomId}
-                                                    onClick={() => void handleClassroomPower("install-updates-and-power-down")}>
+                                                    onClick={() => { close(); void handleClassroomPower("install-updates-and-power-down"); }}>
                                                     {busyClassroomPowerAction === "install-updates-and-power-down" ? "Отправка команды..." : "Установить обновления и выключить все"}
                                                 </button>}
+                                            </>}
                                     </ClassroomVeyonActions>
                                 </div>
 

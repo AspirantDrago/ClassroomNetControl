@@ -95,17 +95,10 @@
     text-align: center;
 }
 
-.classroom-device-actions { display: grid; gap: 12px; margin-bottom: 18px; }
-.classroom-action-row { display: flex; align-items: flex-start; gap: 12px; }
-.classroom-action-label { width: 110px; min-width: 110px; flex-shrink: 0; font-weight: 600; }
-.classroom-action-row .classroom-actions { justify-content: flex-start; }
-
 @media (max-width: 640px) {
     .classroom-header > .classroom-actions { width: 100%; justify-content: flex-start; }
-    .classroom-action-row { flex-direction: column; align-items: stretch; gap: 8px; }
-    .classroom-device-actions .classroom-actions > button { flex: 1 1 100%; }
+    .classroom-action-dialog .classroom-actions > button { flex: 1 1 100%; }
 }
-
 
 .device-view-switch { display: flex; align-items: center; gap: 8px; }
 .device-view-switch > button { width: 44px; height: 26px; flex: 0 0 44px; padding: 3px; border: 0; border-radius: 20px; background: #475569; cursor: pointer; }
@@ -122,6 +115,7 @@
     padding: 6px;
     max-width: 100%;
     overflow-x: auto;
+    margin-bottom: 18px;
 }
 
 .classroom-action-tile {
@@ -147,16 +141,15 @@
     width: 28px;
     height: 28px;
     fill: none;
-    stroke: #60a5fa;
     stroke-width: 1.75;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
 
-.modal-card.classroom-internet-dialog {
+.modal-card.classroom-action-dialog {
     width: min(460px, calc(100% - 24px));
     color: #e5e7eb;
 }
 
-.classroom-internet-dialog::backdrop { background: rgba(2, 6, 23, 0.72); }
-.classroom-internet-dialog .classroom-actions { justify-content: flex-start; }
+.classroom-action-dialog::backdrop { background: rgba(2, 6, 23, 0.72); }
+.classroom-action-dialog .classroom-actions { justify-content: flex-start; }
