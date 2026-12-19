@@ -115,3 +115,48 @@
 .device-view-switch > button:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
 
 .device-view-controls { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+
+.classroom-action-tiles {
+    display: flex;
+    gap: 6px;
+    padding: 6px;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.classroom-action-tile {
+    display: flex;
+    flex: 0 0 88px;
+    height: 88px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    background: #1f2937;
+    color: #e5e7eb;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.classroom-action-tile:hover:not(:disabled) { background: #2b384a; }
+.classroom-action-tile:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.classroom-action-tile svg {
+    width: 28px;
+    height: 28px;
+    fill: none;
+    stroke: #60a5fa;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.modal-card.classroom-internet-dialog {
+    width: min(460px, calc(100% - 24px));
+    color: #e5e7eb;
+}
+
+.classroom-internet-dialog::backdrop { background: rgba(2, 6, 23, 0.72); }
+.classroom-internet-dialog .classroom-actions { justify-content: flex-start; }

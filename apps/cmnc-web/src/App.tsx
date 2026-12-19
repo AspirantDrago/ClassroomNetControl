@@ -1,3 +1,4 @@
+import { ClassroomInternetActions } from "./components/ClassroomInternetActions";
 import { SettingsPage } from "./pages/SettingsPage/SettingsPage";
 import { useDisplaySettings } from "./config/displaySettings";
 import { useNotify, bulkNotification } from "./components/Notifications/notificationContext";
@@ -975,6 +976,12 @@ export function App() {
     const userCanOpenRouters = userCanManageClassrooms;
     const userCanViewDynamicDevices = canViewDynamicDevices(principal);
     const userCanControlWan = canControlWanForClassroom(principal, selectedClassroomId);
+    const canBlockClassroomWan = userCanControlWan && dashboard?.devices.some(
+        device => !device.is_non_pc && !device.wan_protected && device.wan_allowed,
+    );
+    const canAllowClassroomWan = userCanControlWan && dashboard?.devices.some(
+        device => !device.is_non_pc && !device.wan_allowed,
+    );
     const hasPowerDownTargets = veyonConfigured && (dashboard?.devices.some((device) => device.is_pinned && !device.is_non_pc && !device.veyon_bulk_protected) ?? false);
     const hasWakeTargets = dashboard?.devices.some((device) => device.is_pinned && !device.wol_protected) ?? false;
 
@@ -1111,30 +1118,14 @@ export function App() {
                                     ))}
 
                                 <div className="classroom-device-actions">
-                                    {userCanControlWan && dashboard.devices.some((device) => !device.is_non_pc && (!device.wan_allowed || !device.wan_protected)) && (
-                                        <section className="classroom-action-row" aria-label="Интернет">
-                                            <span className="classroom-action-label">Интернет:</span>
-                                            <div className="classroom-actions">
-                                    {userCanControlWan && dashboard.devices.some((device) => !device.is_non_pc && !device.wan_protected && device.wan_allowed) && (
-                                        <button
-                                            className="danger-button"
+                                    {(canBlockClassroomWan || canAllowClassroomWan) && (
+                                        <ClassroomInternetActions
+                                            key={dashboard.classroom.id}
+                                            classroomName={dashboard.classroom.name}
                                             disabled={busyClassroomWanAction !== null || dashboard.classroom.id !== selectedClassroomId}
-                                            onClick={() => void handleBlockClassroomWan()}
-                                        >
-                                            {busyClassroomWanAction === "block" ? "Отключение..." : "Отключить всем Интернет"}
-                                        </button>
-                                    )}
-                                    {userCanControlWan && dashboard.devices.some((device) => !device.is_non_pc && !device.wan_allowed) && (
-                                        <button
-                                            className="success-button"
-                                            disabled={busyClassroomWanAction !== null || dashboard.classroom.id !== selectedClassroomId}
-                                            onClick={() => void handleAllowClassroomWan()}
-                                        >
-                                            {busyClassroomWanAction === "allow" ? "Включение..." : "Включить всем Интернет"}
-                                        </button>
-                                    )}
-                                            </div>
-                                        </section>
+                                            onBlock={canBlockClassroomWan ? () => void handleBlockClassroomWan() : undefined}
+                                            onAllow={canAllowClassroomWan ? () => void handleAllowClassroomWan() : undefined}
+                                        />
                                     )}
                                     <ClassroomVeyonActions key={dashboard.classroom.id}
                                         classroomId={dashboard.classroom.id} classroomName={dashboard.classroom.name} veyonConfigured={veyonConfigured && dashboard.devices.some(device => !device.is_non_pc)}
