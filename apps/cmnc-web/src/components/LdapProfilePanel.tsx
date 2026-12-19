@@ -23,7 +23,9 @@ function LdapProfileForm({scope, scopeId}: Props) {
     const [busy, setBusy] = useState(true);
     const [loaded, setLoaded] = useState(false);
     const [ownProfile, setOwnProfile] = useState<LdapProfile | null>(null);
-    const [notice, setNotice] = useState<{text: string; error: boolean} | null>(null);
+    const [notice, setNotice] = useState<{text: string; kind: "success" | "warning" | "error"} | null>(null);
+    const feedback = notice && <p className={notice.kind === "error" ? "device-modal-error" : "ldap-profile-" + notice.kind}
+        role={notice.kind === "success" ? "status" : "alert"}>{notice.text}</p>;
 
     useEffect(() => {
         let cancelled = false;
@@ -34,7 +36,7 @@ function LdapProfileForm({scope, scopeId}: Props) {
             setSource(result.source);
             setLoaded(true);
         }).catch(error => {
-            if (!cancelled) setNotice({text: extractErrorDetail(error), error: true});
+            if (!cancelled) setNotice({text: extractErrorDetail(error), kind: "error"});
         }).finally(() => {
             if (!cancelled) setBusy(false);
         });
@@ -55,9 +57,9 @@ function LdapProfileForm({scope, scopeId}: Props) {
             setOwnProfile(result.profile);
             setSource(result.source);
             setPassword("");
-            setNotice({text: "Настройки LDAP сохранены.", error: false});
+            setNotice({text: "Настройки LDAP сохранены.", kind: "success"});
         } catch (error) {
-            setNotice({text: extractErrorDetail(error), error: true});
+            setNotice({text: extractErrorDetail(error), kind: "error"});
         } finally {
             setBusy(false);
         }
@@ -67,10 +69,11 @@ function LdapProfileForm({scope, scopeId}: Props) {
         setBusy(true);
         setNotice(null);
         try {
-            await testLdapProfile(scope, scopeId, {...profile, password: password || undefined});
-            setNotice({text: "Проверка пройдена.", error: false});
+            const result = await testLdapProfile(scope, scopeId, {...profile, password: password || undefined});
+            setNotice(result.ok ? {text: "Проверка пройдена.", kind: "success"}
+                : {text: result.message, kind: result.code.startsWith("dn_") ? "warning" : "error"});
         } catch (error) {
-            setNotice({text: extractErrorDetail(error), error: true});
+            setNotice({text: extractErrorDetail(error), kind: "error"});
         } finally {
             setBusy(false);
         }
@@ -87,17 +90,16 @@ function LdapProfileForm({scope, scopeId}: Props) {
             setOwnProfile(null);
             setSource(result.source);
             setPassword("");
-            setNotice({text: "Настройки LDAP удалены.", error: false});
+            setNotice({text: "Настройки LDAP удалены.", kind: "success"});
         } catch (error) {
-            setNotice({text: extractErrorDetail(error), error: true});
+            setNotice({text: extractErrorDetail(error), kind: "error"});
         } finally {
             setBusy(false);
         }
     }
 
     return <>
-        {notice && <p className={notice.error ? "device-modal-error" : "ldap-profile-success"}
-            role={notice.error ? "alert" : "status"}>{notice.text}</p>}
+        {!loaded && feedback}
         {busy && !loaded && <p className="muted">Загрузка настроек LDAP…</p>}
         {loaded && <>
             <p className="muted">{scope === "router"
@@ -135,6 +137,7 @@ function LdapProfileForm({scope, scopeId}: Props) {
                             value={profile.ca_pem} onChange={event => setProfile({...profile, ca_pem: event.target.value})} />
                     </label>
                 </fieldset>
+                {feedback}
                 <div className="ldap-profile-actions">
                     <button className="secondary-button ldap-profile-test" type="button" disabled={busy}
                         onClick={event => {

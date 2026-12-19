@@ -43,8 +43,13 @@ def test_ldap_profiles_are_independent_and_classroom_overrides_router(tmp_path):
     assert profiles.metadata("classroom", 9, 1) == {"source": "router", "profile": None}
 
 
-@pytest.mark.parametrize("base_found", [True, False])
-def test_ldap_probe_uses_entered_settings_without_saving(tmp_path, monkeypatch, base_found):
+@pytest.mark.parametrize(("stage", "result", "code"), [
+    ("search", 0, None), ("search", 32, "dn_missing"), ("search", 34, "dn_syntax"),
+    ("search", 50, "dn_access"), ("search", 10, "dn_referral"), ("search", 3, "timeout"),
+    ("search", 51, "unavailable"), ("bind", 49, "credentials"), ("bind", 53, "bind"),
+    ("certificate", None, "certificate"), ("connection", None, "connection"),
+])
+def test_ldap_probe_uses_entered_settings_without_saving(tmp_path, monkeypatch, stage, result, code):
     import ssl
     from unittest.mock import Mock
 
@@ -52,9 +57,18 @@ def test_ldap_probe_uses_entered_settings_without_saving(tmp_path, monkeypatch, 
 
     profiles = LdapProfiles(tmp_path)
     connection = Mock()
-    connection.bind.return_value = True
-    connection.search.return_value = base_found
-    connection.entries = [object()] if base_found else []
+    connection.bind.return_value = stage != "bind"
+    connection.result = {"result": result}
+    connection.search.return_value = result == 0
+    connection.entries = [object()] if result == 0 else []
+    if stage == "certificate":
+        from ldap3.core.exceptions import LDAPSocketOpenError
+
+        connection.bind.side_effect = LDAPSocketOpenError(
+            "Unable to open socket", [(ssl.SSLCertVerificationError("fixture"), ("192.0.2.1", 636))]
+        )
+    if stage == "connection":
+        connection.bind.side_effect = ConnectionRefusedError()
     bind = Mock(return_value=connection)
     server = Mock()
     tls = Mock()
@@ -63,16 +77,16 @@ def test_ldap_probe_uses_entered_settings_without_saving(tmp_path, monkeypatch, 
     monkeypatch.setattr(ldap_profiles, "Tls", tls)
     payload = LdapProfileInput(host="dc.example.org", base_dn="DC=example,DC=org",
                                bind_user=r"ITTOP\cmnc", password="probe-fixture")
-    if base_found:
-        profiles.test("classroom", 9, payload)
-    else:
-        with pytest.raises(HTTPException, match="База поиска LDAP"):
-            profiles.test("classroom", 9, payload)
+    response = profiles.test("classroom", 9, payload)
+    assert response["ok"] is (code is None)
+    if code is not None:
+        assert response["code"] == code
+        assert response["message"]
     assert tls.call_args.kwargs["validate"] == ssl.CERT_REQUIRED
     assert server.call_args.kwargs["use_ssl"] is True
     assert bind.call_args.kwargs["user"] == r"ITTOP\cmnc"
     assert bind.call_args.kwargs["auto_referrals"] is False
-    connection.search.assert_called_once()
+    assert connection.search.call_count == (1 if stage == "search" else 0)
     connection.unbind.assert_called_once()
     assert profiles.metadata("classroom", 9)["profile"] is None
 
@@ -112,7 +126,11 @@ async def test_gateway_routes_profiles_and_probe_to_standalone_ldap_service(tmp_
             assert (await client.get(root + "/classroom/9")).json() == {"source": "router", "profile": None}
             override = await client.put(root + "/classroom/9", json={**payload, "host": "lab.example.org"})
             assert override.json()["source"] == "classroom"
+            probe.return_value = {"ok": True}
             assert (await client.post(root + "/classroom/9/test", json=payload)).json() == {"ok": True}
             probe.assert_called_once()
             assert probe.call_args.args[:2] == ("classroom", 9)
+            probe.return_value = {"ok": False, "code": "dn_access", "message": "Нет доступа к DN."}
+            response = await client.post(root + "/classroom/9/test", json=payload)
+            assert response.json() == probe.return_value
             assert (await client.delete(root + "/classroom/9")).json() == {"source": "router", "profile": None}

@@ -1166,7 +1166,7 @@ export function saveLdapProfile(scope: LdapScope, id: number, profile: LdapProfi
     return request(`/api/admin/ldap/profiles/${scope}/${id}`, {method: "PUT", body: JSON.stringify(profile)});
 }
 
-export function testLdapProfile(scope: LdapScope, id: number, profile: LdapProfile & {password?: string}): Promise<{ok: true}> {
+export function testLdapProfile(scope: LdapScope, id: number, profile: LdapProfile & {password?: string}): Promise<{ok: true} | {ok: false; code: string; message: string}> {
     return request(`/api/admin/ldap/profiles/${scope}/${id}/test`, {method: "POST", body: JSON.stringify(profile)});
 }
 

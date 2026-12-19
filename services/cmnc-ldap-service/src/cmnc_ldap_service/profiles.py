@@ -9,9 +9,52 @@ from cmnc_contracts.ldap_profiles import LdapProfileInput, LdapScope
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, HTTPException, Request
 from ldap3 import BASE, NONE, Connection, Server, Tls
-from ldap3.core.exceptions import LDAPException
+from ldap3.core.exceptions import (
+    LDAPCertificateError,
+    LDAPException,
+    LDAPInvalidDnError,
+    LDAPSocketOpenError,
+)
+from ldap3.core.results import (
+    RESULT_BUSY,
+    RESULT_INSUFFICIENT_ACCESS_RIGHTS,
+    RESULT_INVALID_CREDENTIALS,
+    RESULT_INVALID_DN_SYNTAX,
+    RESULT_NO_SUCH_OBJECT,
+    RESULT_REFERRAL,
+    RESULT_SUCCESS,
+    RESULT_TIME_LIMIT_EXCEEDED,
+    RESULT_UNAVAILABLE,
+)
 
 router = APIRouter()
+
+_PROBE_ERRORS = {
+    "connection": "Не удалось подключиться к серверу. Проверьте адрес, порт и доступность LDAPS.",
+    "certificate": "Неверный сертификат. Проверьте имя сервера, срок действия и доверие к центру сертификации.",
+    "credentials": "Неверный логин или пароль. Проверьте данные учётной записи LDAP.",
+    "bind": "Сервер отклонил вход. Проверьте настройки аутентификации LDAP.",
+    "dn_missing": "DN не найден. Проверьте путь к базе поиска.",
+    "dn_access": "Нет доступа к DN. Проверьте права чтения учётной записи LDAP.",
+    "dn_syntax": "Неверный формат DN. Например, DC=example,DC=com.",
+    "dn_referral": "DN обслуживается другим сервером LDAP. Укажите сервер, на котором находится база поиска.",
+    "unavailable": "Сервер LDAP занят или недоступен. Повторите проверку позже.",
+    "timeout": "Сервер LDAP не завершил поиск вовремя. Повторите проверку.",
+    "search": "Сервер LDAP не выполнил поиск. Проверьте настройки каталога.",
+}
+
+
+def probe_failure(code):
+    return {"ok": False, "code": code, "message": _PROBE_ERRORS[code]}
+
+
+def is_certificate_error(error):
+    if isinstance(error, (ssl.SSLCertVerificationError, LDAPCertificateError)):
+        return True
+    # ldap3 wraps connection attempts for multiple addresses in an exception history.
+    if isinstance(error, LDAPSocketOpenError) and len(error.args) > 1 and isinstance(error.args[1], list):
+        return any(is_certificate_error(attempt) for attempt, _address in error.args[1])
+    return False
 
 
 class LdapProfiles:
@@ -93,12 +136,30 @@ class LdapProfiles:
                                 read_only=True, auto_referrals=False, receive_timeout=5)
         try:
             if not connection.bind():
-                raise HTTPException(422, "Сервер LDAP отклонил вход. Проверьте логин и пароль")
-            if not connection.search(profile["base_dn"], "(objectClass=*)", search_scope=BASE,
-                                     attributes=["1.1"], size_limit=1, time_limit=5) or not connection.entries:
-                raise HTTPException(422, "База поиска LDAP не найдена или недоступна")
+                result = (connection.result or {}).get("result")
+                if result in {RESULT_BUSY, RESULT_UNAVAILABLE}:
+                    return probe_failure("unavailable")
+                return probe_failure("credentials" if result == RESULT_INVALID_CREDENTIALS else "bind")
+            try:
+                found = connection.search(profile["base_dn"], "(objectClass=*)", search_scope=BASE,
+                                          attributes=["1.1"], size_limit=1, time_limit=5)
+            except LDAPInvalidDnError:
+                return probe_failure("dn_syntax")
+            if found and connection.entries:
+                return {"ok": True}
+            code = {
+                RESULT_SUCCESS: "dn_missing",
+                RESULT_NO_SUCH_OBJECT: "dn_missing",
+                RESULT_INSUFFICIENT_ACCESS_RIGHTS: "dn_access",
+                RESULT_INVALID_DN_SYNTAX: "dn_syntax",
+                RESULT_REFERRAL: "dn_referral",
+                RESULT_BUSY: "unavailable",
+                RESULT_UNAVAILABLE: "unavailable",
+                RESULT_TIME_LIMIT_EXCEEDED: "timeout",
+            }.get((connection.result or {}).get("result"), "search")
+            return probe_failure(code)
         except (LDAPException, OSError) as exc:
-            raise HTTPException(503, "Не удалось подключиться к LDAPS. Проверьте сервер, порт и сертификат") from exc
+            return probe_failure("certificate" if is_certificate_error(exc) else "connection")
         finally:
             with suppress(LDAPException, OSError):
                 connection.unbind()
@@ -122,8 +183,7 @@ def save_profile(scope: LdapScope, scope_id: int, payload: LdapProfileInput, req
 
 @router.post("/internal/ldap/profiles/{scope}/{scope_id}/test")
 def test_profile(scope: LdapScope, scope_id: int, payload: LdapProfileInput, request: Request):
-    request.app.state.ldap_profiles.test(scope, scope_id, payload)
-    return {"ok": True}
+    return request.app.state.ldap_profiles.test(scope, scope_id, payload)
 
 
 @router.delete("/internal/ldap/profiles/{scope}/{scope_id}")
