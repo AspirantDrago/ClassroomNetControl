@@ -89,7 +89,6 @@ export function Topbar(props: TopbarProps) {
                 </div>
                 <div>
                     <h1>Classroom MikroTik Net Control</h1>
-                    <p>Управление доступом ученических ПК в WAN</p>
                     {buildInfo && (
                         <div className="topbar__build-info" title={formatBuildInfoTitle(buildInfo)}>
                             <span>{formatBuildVersion(buildInfo)}</span>

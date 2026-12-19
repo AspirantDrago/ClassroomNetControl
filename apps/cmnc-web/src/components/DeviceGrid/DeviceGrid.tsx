@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { DashboardDevice } from "../../api";
 import type { DeviceGridModel } from "../../utils/devices";
 import { DeviceCard } from "../DeviceCard/DeviceCard";
@@ -31,9 +32,7 @@ export function DeviceGrid(props: DeviceGridProps) {
                     className="device-grid"
                     aria-label="Расположение устройств"
                     tabIndex={0}
-                    style={{
-                        gridTemplateColumns: `repeat(${deviceGrid.columnCount}, 128px)`,
-                    }}
+                    style={{ "--device-grid-columns": deviceGrid.columnCount } as CSSProperties}
                 >
                     {deviceGrid.rows.flatMap((row) =>
                         row.map((cell) => (
