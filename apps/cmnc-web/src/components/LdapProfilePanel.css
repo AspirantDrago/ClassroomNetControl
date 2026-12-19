@@ -22,12 +22,14 @@
 .ldap-profile-form label {
     display: grid;
     gap: 5px;
+    min-width: 0;
 }
 
 .ldap-profile-form label:nth-child(n+3) { grid-column: 1 / -1; }
 
 .ldap-profile-form input, .ldap-profile-form textarea {
     width: 100%;
+    min-width: 0;
     padding: 8px;
     border: 1px solid #475569;
     border-radius: 8px;
@@ -35,6 +37,8 @@
     color: #e5e7eb;
     font: inherit;
 }
+
+.ldap-profile-form textarea { resize: vertical; }
 
 .ldap-profile-actions {
     display: flex;

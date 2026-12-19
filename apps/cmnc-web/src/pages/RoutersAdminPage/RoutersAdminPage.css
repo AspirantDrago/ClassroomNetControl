@@ -176,7 +176,7 @@
 .routers-modal-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 50;
+    z-index: 1000;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -186,8 +186,9 @@
 
 .routers-modal {
     width: min(760px, 100%);
-    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
     overflow: auto;
+    padding: 20px;
     border: 1px solid #1f2937;
     border-radius: 16px;
     background: #0f172a;
@@ -195,11 +196,10 @@
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
 }
 
-.routers-modal form {
+.routers-modal > form {
     display: flex;
     flex-direction: column;
     gap: 18px;
-    padding: 20px;
 }
 
 .routers-modal__header,

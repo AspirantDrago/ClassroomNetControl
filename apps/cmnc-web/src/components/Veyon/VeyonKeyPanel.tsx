@@ -73,15 +73,10 @@ export function VeyonKeyPanel({ scope, scopeId }: { scope: "router" | "classroom
             </div>
         </form>
     </>;
-    return scope === "classroom" ? (
+    return (
         <details className="veyon-key-panel">
             <summary>Veyon — ключ аутентификации</summary>
             {content}
         </details>
-    ) : (
-        <section className="veyon-key-panel">
-            <h4>Veyon — ключ аутентификации</h4>
-            {content}
-        </section>
     );
 }

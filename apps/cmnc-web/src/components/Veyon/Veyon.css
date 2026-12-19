@@ -1,5 +1,4 @@
 .veyon-key-panel { margin-top: 20px; border-top: 1px solid #334155; padding-top: 14px; }
-.veyon-key-panel h4 { margin: 0 0 8px; }
 .veyon-key-form { display: grid; gap: 12px; }
 .veyon-key-form label { display: grid; gap: 5px; }
 .veyon-key-form input, .veyon-key-form textarea {
@@ -14,18 +13,6 @@
 @media (max-width: 640px) {
     .veyon-key-actions { flex-direction: column; }
     .device-modal-tabs { flex-wrap: wrap; }
-}
-
-/* The router dialog pads its forms, rather than the dialog itself. */
-.routers-modal > .veyon-key-panel {
-    margin: 0 20px 20px;
-    padding-top: 18px;
-}
-
-.routers-modal > .veyon-key-panel .veyon-key-form {
-    display: grid;
-    gap: 12px;
-    padding: 0;
 }
 
 .device-screen { min-width: 0; }
