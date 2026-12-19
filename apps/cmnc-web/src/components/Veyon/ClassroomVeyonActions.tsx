@@ -34,6 +34,14 @@ export function ClassroomVeyonActions({classroomId, classroomName, targetCount, 
 
         try {
             const result = await runVeyonClassroomAction(classroomId, payload);
+            if (result.queued_count !== undefined) {
+                const items = [`Устройств в очереди: ${result.queued_count}`];
+                if (result.failed_count) items.push(`С ошибкой: ${result.failed_count}`);
+                if (result.skipped_count) items.push(`Пропущено: ${result.skipped_count}`);
+                notify({context: classroomName, action: titles[payload.action], items},
+                    result.failed_count ? (result.queued_count ? "warning" : "error") : "success");
+                return;
+            }
             const notification = bulkNotification(classroomName, titles[payload.action], result);
             notify(notification.content, notification.kind);
         } catch (err) { notify({context: classroomName, action: titles[payload.action], items: [extractErrorDetail(err)]}, "error"); }

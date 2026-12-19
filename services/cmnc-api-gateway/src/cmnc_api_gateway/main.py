@@ -858,6 +858,9 @@ async def get_classroom_dashboard(
         for device in devices
     }
 
+    from cmnc_api_gateway.veyon_routes import cached_veyon_configuration, classroom_screen_modes
+
+    modes = await classroom_screen_modes(classroom_id)
     state_times = layout.get("device_state_times", {})
     dashboard_devices: list[DashboardDevice] = []
 
@@ -877,6 +880,8 @@ async def get_classroom_dashboard(
                 active_ip=observed_device["active_ip"] if observed_device else None,
                 observed_hostname=observed_device["hostname"] if observed_device else None,
                 online=online,
+                screen_mode=modes.get(str(device["id"]))
+                if not device.get("is_non_pc") and not device.get("veyon_bulk_protected") else None,
                 current_user_known=user_known,
                 current_user=user.get("current_user") if user_known else None,
                 online_state_since=(
@@ -902,8 +907,6 @@ async def get_classroom_dashboard(
                 continue
 
             dynamic_devices.append(DynamicDevice.model_validate(item))
-
-    from cmnc_api_gateway.veyon_routes import cached_veyon_configuration
 
     return ClassroomDashboardResponse(
         **cached_veyon_configuration(classroom),

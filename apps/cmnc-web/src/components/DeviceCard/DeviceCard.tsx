@@ -26,6 +26,9 @@ export function DeviceCard(props: DeviceCardProps) {
         showThumbnails,
     } = props;
     const cardRef = useRef<HTMLDivElement>(null);
+    const screenLocked = device.screen_mode === "screen-lock";
+    const fullscreenDemo = device.screen_mode === "demo-fullscreen";
+    const screenModeLabel = screenLocked ? "Экран заблокирован" : "Полноэкранная демонстрация";
     const busy = busyDeviceId === device.id;
     const username = !device.is_non_pc && device.online && device.current_user_known ? formatUsername(device.current_user) : "";
 
@@ -38,7 +41,22 @@ export function DeviceCard(props: DeviceCardProps) {
                 aria-label={`Открыть устройство ${getDeviceTitle(device)}`}
                 onClick={(event) => { event.stopPropagation(); onEdit(device); }} />
             <div className="device-card-content">
-                {showThumbnails && !device.is_non_pc && device.online && device.static_ip && <DeviceThumbnail
+                {showThumbnails && !device.is_non_pc && (screenLocked || fullscreenDemo) && (
+                    <div className="device-mode-preview" role="img"
+                        aria-label={screenModeLabel} title={screenModeLabel}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+                            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            {screenLocked ? <>
+                                <rect x="5" y="10" width="14" height="11" rx="2" />
+                                <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+                            </> : <>
+                                <rect x="3" y="4" width="18" height="13" rx="2" />
+                                <path d="M8 21h8m-4-4v4M10 8l5 2.5-5 2.5z" />
+                            </>}
+                        </svg>
+                    </div>
+                )}
+                {showThumbnails && !screenLocked && !fullscreenDemo && !device.is_non_pc && device.online && device.static_ip && <DeviceThumbnail
                     key={`${device.id}:${device.static_ip}`} deviceId={device.id} title={getDeviceTitle(device)} username={username} cardRef={cardRef} />}
                 <div className="device-description">
                     <div className="device-card-header">

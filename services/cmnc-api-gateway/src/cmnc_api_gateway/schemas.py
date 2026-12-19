@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -35,6 +35,7 @@ class DashboardDevice(BaseModel):
     online_state_since: datetime | None = None
     current_user_known: bool = False
     current_user: str | None = None
+    screen_mode: Literal['screen-lock', 'demo-fullscreen', 'demo-window'] | None = None
 
 
 class DynamicDevice(BaseModel):

@@ -134,6 +134,36 @@ async def dispatch_classroom_action(layout, operation: str, action_payload: Devi
             "skipped_count": sum(not d.get("is_non_pc", False) for d in layout["devices"]) - len(targets), "results": results}
 
 
+async def set_classroom_screen_lock(layout, active: bool):
+    targets, invalid = [], []
+    devices = bulk_veyon_devices(layout)
+    for device in devices:
+        try:
+            targets.append(device_target(layout, device))
+        except HTTPException as exc:
+            invalid.append({"device_id": device["id"], "accepted": False, "error": str(exc.detail)})
+    classroom_id = layout["classroom"]["id"]
+    await service_call("PUT", f"/internal/classrooms/{classroom_id}/screen-lock",
+                       {"active": active and bool(targets), "targets": targets})
+    return {
+        "queued_count": len(targets),
+        "accepted_count": len(targets),
+        "failed_count": len(invalid),
+        "skipped_count": sum(not d.get("is_non_pc", False) for d in layout["devices"]) - len(devices),
+        "results": [{"device_id": t["device_id"], "accepted": True, "error": None} for t in targets] + invalid,
+    }
+
+
+async def classroom_screen_modes(classroom_id: int):
+    if getattr(gateway.app.state, "veyon_http", None) is None:
+        return {}
+    try:
+        async with asyncio.timeout(1):
+            return (await service_call("GET", f"/internal/classrooms/{classroom_id}/screen-modes")).json()
+    except (HTTPException, TimeoutError, ValueError):
+        return {}
+
+
 # Only configuration metadata is cached, never user permissions or private keys.
 _CONFIGURATION_TTL = 3600
 _configuration_cache: dict[tuple[int, int], tuple[float, bool]] = {}
@@ -279,6 +309,8 @@ def register_veyon_routes(app):
         if payload.action in ADMIN_ACTIONS and not gateway.is_administrator(principal):
             raise HTTPException(403, "Действие доступно только администраторам")
         layout = await authorized_layout(classroom_id, request, authorization, principal)
+        if payload.action in {"screen-off", "screen-on"}:
+            return await set_classroom_screen_lock(layout, payload.action == "screen-off")
         return await dispatch_classroom_action(layout, payload.action, payload)
 
     @app.post("/api/classrooms/{classroom_id}/veyon/{action}")

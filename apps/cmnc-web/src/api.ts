@@ -39,6 +39,7 @@ export type DashboardDevice = {
     online_state_since?: string | null;
     current_user_known?: boolean;
     current_user?: string | null;
+    screen_mode?: "screen-lock" | "demo-fullscreen" | "demo-window" | null;
 };
 
 export type DynamicDevice = {
@@ -1193,6 +1194,7 @@ export function runVeyonAction(deviceId: number, payload: {action: VeyonDeviceAc
     return request(`/api/devices/${deviceId}/veyon/action`, {method: "POST", body: JSON.stringify(payload)});
 }
 export type VeyonBulkActionResult = {
+    queued_count?: number;
     accepted_count: number; failed_count: number; skipped_count: number; timeout_count?: number;
     results: {device_id: number; accepted: boolean; error: string | null}[];
 };

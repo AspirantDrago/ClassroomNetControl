@@ -31,7 +31,7 @@ async def owned(session_id, request, authorization):
     return session
 
 
-async def start(layout, targets, payload, principal, request, authorization, skipped=0):
+async def start(layout, targets, payload, principal, request, authorization, skipped=0, enforce=False):
     source = await authorized_target(payload.source_device_id, request, authorization, principal) if payload.source_device_id else None
     targets = [t for t in targets if not source or t['device_id'] != source['device_id']]
     if not targets:
@@ -45,7 +45,7 @@ async def start(layout, targets, payload, principal, request, authorization, ski
         raise HTTPException(409, 'В настройках MikroTik укажите адрес и порт сервера демонстрации CMNC') from exc
     result = (await service_call('POST', '/internal/demonstrations', {
         'owner': owner(principal), 'classroom_id': layout['classroom']['id'],
-        'targets': targets, 'source': source, 'mode': payload.mode, **endpoint.model_dump(),
+        'targets': targets, 'source': source, 'mode': payload.mode, 'enforce': enforce, **endpoint.model_dump(),
         'direct_probe_callback_url': router.get('veyon_callback_url') if source and source['router_id'] == router_id
             and ipaddress.ip_address(source['host']) in ipaddress.ip_network(layout['classroom']['subnet_cidr'], strict=False) else None})).json()
     result.pop('owner', None)
@@ -79,7 +79,7 @@ def register_demo_routes(app):
             targets.append(device_target(layout, device))
         skipped = sum(not d.get('is_non_pc', False) and d.get('veyon_bulk_protected', False) and
                       d['id'] != payload.source_device_id for d in layout['devices'])
-        return await start(layout, targets, payload, principal, request, authorization, skipped)
+        return await start(layout, targets, payload, principal, request, authorization, skipped, enforce=True)
 
     @app.post('/api/devices/{device_id}/veyon/demonstrations')
     async def device_demo(device_id: int, payload: DemoRequest, request: Request, authorization: str | None = Header(default=None)):

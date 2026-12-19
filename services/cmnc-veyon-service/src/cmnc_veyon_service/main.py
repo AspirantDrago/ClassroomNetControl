@@ -22,6 +22,7 @@ from cmnc_veyon_service.control import RemoteControl, InputEvent
 from cmnc_veyon_service.user_monitor import UserMonitor
 from cmnc_veyon_service.demonstrations import Demonstrations, FEATURES as DEMO_FEATURES
 from cmnc_veyon_service.demo_probe import accept_probe
+from cmnc_veyon_service.screen_modes import ClassroomScreenLocks
 from cmnc_veyon_service.command_jobs import callback_base
 
 
@@ -115,6 +116,7 @@ class VeyonBridge:
         self.capacity = asyncio.Semaphore(8)
         self.action_capacity = asyncio.Semaphore(ACTION_CONCURRENCY)
         self.demo_hosts: set[str] = set()
+        self.mode_capacity = asyncio.Semaphore(8)
 
     def identity(self, target: Target):
         name, pem = self.store.resolve(target.router_id, target.classroom_id)
@@ -163,6 +165,31 @@ class VeyonBridge:
         self.sessions[identity] = session
         logger.info("Veyon authenticated device_id=%s host=%s", target.device_id, target.host)
         return session
+
+    async def ensure_mode(self, target: Target, action: str, arguments: dict | None = None):
+        async with self.mode_capacity, asyncio.timeout(25):
+            identity, name, pem = self.identity(target)
+            lock = self.locks.setdefault(identity, asyncio.Lock())
+            async with lock:
+                existing = self.sessions.get(identity)
+                session = await self.connection(identity, name, pem, target)
+                path = "/api/v1/feature/" + FEATURES[action]
+                headers = {"Connection-Uid": session.uid}
+                try:
+                    if existing is session:
+                        status = await self.checked("GET", path, headers=headers)
+                        if status.json().get("active") is True:
+                            return
+                        # A reboot may leave a stale connection UID at the proxy.
+                        await self.close(identity)
+                        session = await self.connection(identity, name, pem, target)
+                        headers = {"Connection-Uid": session.uid}
+                    await self.checked("PUT", path, headers=headers, json={"active": True, "arguments": arguments or {}})
+                except (HTTPException, ValueError, TimeoutError):
+                    await self.close(identity)
+                    raise
+                finally:
+                    session.last_used = time.monotonic()
 
     async def operate(self, target: Target, action: str | None = None, *, snapshot: bool = False, arguments: dict | None = None, active: bool = True, native_size: bool = False):
         identity, name, pem = self.identity(target)
@@ -327,6 +354,7 @@ async def lifespan(application):
     async with httpx.AsyncClient(timeout=12, trust_env=False) as client:
         bridge = VeyonBridge(application.state.store, client)
         application.state.bridge = bridge
+        application.state.screen_locks = ClassroomScreenLocks(bridge)
         application.state.command_jobs = CommandJobs(Path(os.environ.get("CMNC_VEYON_DATA_DIR", "/data")), bridge, Target,
             int(os.environ.get("CMNC_VEYON_COMMAND_RESULT_TIMEOUT_SECONDS", "60")), ACTION_CONCURRENCY)
         application.state.user_monitor = UserMonitor(bridge, Target, client)
@@ -345,6 +373,7 @@ async def lifespan(application):
         finally:
             await asyncio.gather(*application.state.demo_stop_tasks, return_exceptions=True)
             await application.state.demonstrations.close()
+            await application.state.screen_locks.close()
             user_monitor.cancel()
             with suppress(asyncio.CancelledError):
                 await user_monitor
@@ -490,14 +519,40 @@ class DemoInput(DemoEndpoint):
     targets: list[Target] = Field(min_length=1, max_length=1024)
     source: Target | None = None
     mode: Literal["demo-fullscreen", "demo-window"]
+    enforce: bool = False
 
 
 @app.post("/internal/demonstrations")
 async def start_demonstration(payload: DemoInput):
+    if payload.classroom_id in app.state.screen_locks.targets:
+        raise HTTPException(409, "Сначала разрешите экраны в аудитории")
     return await app.state.demonstrations.create(payload.owner, payload.classroom_id,
         [t.model_dump() for t in payload.targets], payload.source.model_dump() if payload.source else None, payload.mode,
         endpoint=DemoEndpoint(relay_host=payload.relay_host, relay_port=payload.relay_port),
-        direct_probe_callback_url=payload.direct_probe_callback_url)
+        direct_probe_callback_url=payload.direct_probe_callback_url, enforce=payload.enforce)
+
+
+class ClassroomScreenLockInput(BaseModel):
+    active: bool
+    targets: list[Target] = Field(max_length=1024)
+
+
+@app.put("/internal/classrooms/{classroom_id}/screen-lock")
+async def set_classroom_screen_lock(classroom_id: int, payload: ClassroomScreenLockInput):
+    if payload.active and any(session.classroom_id == classroom_id
+                              for session in app.state.demonstrations.sessions.values()):
+        raise HTTPException(409, "Сначала остановите демонстрацию в аудитории")
+    app.state.screen_locks.set(classroom_id, payload.targets, payload.active)
+    return {"accepted": True}
+
+
+@app.get("/internal/classrooms/{classroom_id}/screen-modes")
+async def get_classroom_screen_modes(classroom_id: int):
+    modes = {target.device_id: "screen-lock" for target in app.state.screen_locks.targets.get(classroom_id, [])}
+    for session in app.state.demonstrations.sessions.values():
+        if session.enforce and session.classroom_id == classroom_id and not session.stopping:
+            modes.update((target.device_id, session.mode) for target in session.targets)
+    return modes
 
 
 @app.get("/internal/demonstrations/{session_id}")

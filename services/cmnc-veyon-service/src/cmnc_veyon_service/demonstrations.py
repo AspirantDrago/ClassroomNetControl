@@ -27,6 +27,7 @@ class Demonstration:
     endpoint: DemoEndpoint
     direct_probe_callback_url: str | None = field(default=None, repr=False)
     source_token: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
+    enforce: bool = False
     native_started: bool = False
     direct_targets: set[int] = field(default_factory=set)
     probe_tokens: dict[int, str] = field(default_factory=dict, repr=False)
@@ -77,7 +78,7 @@ class Demonstrations:
             raise HTTPException(404, 'Демонстрация завершена')
         return session
 
-    async def create(self, owner, classroom_id, targets, source, mode, *, endpoint: DemoEndpoint, direct_probe_callback_url: str | None = None):
+    async def create(self, owner, classroom_id, targets, source, mode, *, endpoint: DemoEndpoint, direct_probe_callback_url: str | None = None, enforce: bool = False):
         if len(self.sessions) >= 32:
             raise HTTPException(429, 'Достигнут лимит демонстраций')
         targets = [self.target_type(**t) for t in targets]
@@ -90,7 +91,7 @@ class Demonstrations:
             active_ids = {t.device_id for t in active.targets} | ({active.source.device_id} if active.source else set())
             if ids & active_ids:
                 raise HTTPException(409, 'На выбранных ПК уже идёт демонстрация. Сначала остановите её')
-        session = Demonstration(secrets.token_urlsafe(24), owner, classroom_id, targets, source, mode, endpoint.model_copy(deep=True), direct_probe_callback_url=direct_probe_callback_url)
+        session = Demonstration(secrets.token_urlsafe(24), owner, classroom_id, targets, source, mode, endpoint.model_copy(deep=True), direct_probe_callback_url=direct_probe_callback_url, enforce=enforce)
         # Pin control connections while a feature runs: closing the WebAPI
         # connection can implicitly stop a fullscreen demo on the recipient.
         session.pins = [self.bridge.identity(t)[0] for t in targets + ([source] if source else [])]
@@ -101,7 +102,6 @@ class Demonstrations:
 
     async def dispatch(self, session):
         try:
-            host, port = session.endpoint.relay_host, session.endpoint.relay_port
             if session.source and session.direct_probe_callback_url:
                 await self.select_direct_targets(session)
             if session.source and len(session.direct_targets) < len(session.targets):
@@ -113,14 +113,11 @@ class Demonstrations:
                     raise HTTPException(504, 'Не удалось получить первый кадр ПК-источника') from exc
                 if session.source_error:
                     raise session.source_error
-            arguments = {'demoAccessToken': session.token, 'demoServerHost': host, 'demoServerPort': port}
             semaphore = asyncio.Semaphore(30)
             async def send(target):
                 try:
                     async with asyncio.timeout(45), semaphore:
-                        await self.bridge.operate(target, session.mode, arguments=(
-                            {'demoAccessToken': session.source_token, 'demoServerHost': session.source.host, 'demoServerPort': 11400}
-                            if target.device_id in session.direct_targets else arguments))
+                        await self.bridge.operate(target, session.mode, arguments=self.target_arguments(session, target))
                     session.results.append({'device_id': target.device_id, 'accepted': True,
                                             'transport': 'direct' if target.device_id in session.direct_targets else 'relay'})
                 except (HTTPException, TimeoutError) as exc:
@@ -133,6 +130,22 @@ class Demonstrations:
                                     'timed_out': exc.status_code == 504} for t in session.targets)
         finally:
             session.ready = True
+
+        if session.enforce and not session.source_error:
+            async def restore(target):
+                with suppress(HTTPException, TimeoutError, ValueError):
+                    await self.bridge.ensure_mode(target, session.mode, self.target_arguments(session, target))
+
+            while not session.stopping:
+                await asyncio.sleep(10)
+                await asyncio.gather(*(restore(target) for target in session.targets))
+
+    @staticmethod
+    def target_arguments(session, target):
+        if target.device_id in session.direct_targets:
+            return {"demoAccessToken": session.source_token, "demoServerHost": session.source.host, "demoServerPort": 11400}
+        return {"demoAccessToken": session.token, "demoServerHost": session.endpoint.relay_host,
+                "demoServerPort": session.endpoint.relay_port}
 
     async def select_direct_targets(self, session):
         try:
