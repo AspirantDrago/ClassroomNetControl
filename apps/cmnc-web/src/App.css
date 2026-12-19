@@ -113,17 +113,16 @@
 .device-view-controls { display: flex; justify-content: flex-end; margin-bottom: 14px; }
 
 .classroom-action-tiles {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 88px);
+    justify-content: space-between;
     gap: 6px;
-    padding: 6px;
-    max-width: 100%;
-    overflow-x: auto;
+    padding-block: 6px;
     margin-bottom: 18px;
 }
 
 .classroom-action-tile {
     display: flex;
-    flex: 0 0 88px;
     height: 88px;
     flex-direction: column;
     align-items: center;
