@@ -1,4 +1,4 @@
-import { ClassroomActionGroup } from "../ClassroomActionGroup";
+import { ClassroomActionGroup, ClassroomActionTile } from "../ClassroomActionGroup";
 import { DemonstrationControls } from "./DemonstrationControls";
 import { CommandOutputDialog } from "./CommandOutputDialog";
 import { useNotify, bulkNotification } from "../Notifications/notificationContext";
@@ -65,15 +65,15 @@ export function ClassroomVeyonActions({classroomId, classroomName, targetCount, 
             <ClassroomActionGroup group="attention" classroomName={classroomName}>
                 {close => <>{button(close, "screen-off", "danger-button")}{button(close, "screen-on", "success-button")}</>}
             </ClassroomActionGroup>
-            <ClassroomActionGroup group="commands" classroomName={classroomName}>
+            <ClassroomActionTile group="message" disabled={busy || disabled} onClick={() => setDialog("message")} />
+            <ClassroomActionTile group="website" disabled={busy || disabled} onClick={() => setDialog("website")} />
+            {admin && <ClassroomActionGroup group="commands" classroomName={classroomName}>
                 {close => <>
-                    {button(close, "message", "success-button", true)}
-                    {button(close, "website", "success-button", true)}
-                    {admin && button(close, "command", "danger-button", true)}
-                    {admin && <button type="button" className="danger-button" disabled={busy || disabled}
-                        onClick={() => { close(); setOutputDialog(true); }}>Команда с выводом всем</button>}
+                    {button(close, "command", "danger-button", true)}
+                    <button type="button" className="danger-button" disabled={busy || disabled}
+                        onClick={() => { close(); setOutputDialog(true); }}>Команда с выводом всем</button>
                 </>}
-            </ClassroomActionGroup>
+            </ClassroomActionGroup>}
             {role === "superadmin" && <ClassroomActionGroup group="demonstration" classroomName={classroomName}>
                 {() => <DemonstrationControls scope="classrooms" targetId={classroomId} classroomId={classroomId} disabled={busy || disabled} />}
             </ClassroomActionGroup>}
