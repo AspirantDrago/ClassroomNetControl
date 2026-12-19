@@ -1020,7 +1020,7 @@ export function App() {
             <Topbar
                 onPersonalLogin={workstationPrincipal ? openWorkstationLogin : undefined}
                 currentPage={currentPage}
-                buildInfo={buildInfo}
+                buildInfo={buildInfo && !userCanOpenSettings ? { ...buildInfo, built_at: null } : buildInfo}
                 onReload={reload}
                 reloadDisabled={selectedClassroomId === null}
                 onCreateClassroom={openCreateClassroomForm}
