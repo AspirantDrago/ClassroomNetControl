@@ -1,28 +1,32 @@
 .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 24px;
-    padding: 24px 32px;
+    padding: 10px 32px;
     background: #111827;
     border-bottom: 1px solid #1f2937;
 }
 
 .topbar h1 {
     margin: 0;
-    font-size: 24px;
+    font-size: 21px;
 }
 
 .topbar p {
-    margin: 6px 0 0;
+    margin: 2px 0 0;
     color: #9ca3af;
+    font-size: 14px;
 }
 
 .topbar__build-info {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    margin-top: 8px;
+    margin-top: 3px;
     color: #6b7280;
     font-size: 12px;
     line-height: 1.2;
@@ -41,10 +45,10 @@
 }
 
 .topbar__logo img {
-    width: 64px;
-    height: 64px;
-    margin-right: 20px;
-    margin-bottom: -12px;
+    display: block;
+    width: 46px;
+    height: 46px;
+    margin-right: 14px;
 }
 
 .topbar-menu {
@@ -155,12 +159,15 @@
 
 @media (max-width: 700px) {
     .topbar {
-        align-items: flex-start;
-        padding: 18px 20px;
+    position: sticky;
+    top: 0;
+    z-index: 60;
+        gap: 12px;
+        padding: 8px 12px;
     }
 
     .topbar h1 {
-        font-size: 18px;
+        font-size: 16px;
     }
 
     .topbar p {
@@ -168,9 +175,8 @@
     }
 
     .topbar__logo img {
-        width: 44px;
-        height: 44px;
-        margin-right: 12px;
-        margin-bottom: 0;
+        width: 36px;
+        height: 36px;
+        margin-right: 10px;
     }
 }
