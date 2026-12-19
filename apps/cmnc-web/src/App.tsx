@@ -1008,8 +1008,6 @@ export function App() {
                 buildInfo={buildInfo && !userCanOpenSettings ? { ...buildInfo, built_at: null } : buildInfo}
                 onReload={reload}
                 reloadDisabled={selectedClassroomId === null}
-                onCreateClassroom={openCreateClassroomForm}
-                canCreateClassroom={userCanManageClassrooms}
                 canOpenAccessAdmin={userCanOpenAccessAdmin}
                 canOpenSettings={userCanOpenSettings}
                 onOpenSettings={() => setCurrentPage("settings")}
@@ -1053,6 +1051,9 @@ export function App() {
                         <ClassroomTabs
                             classrooms={classrooms}
                             selectedClassroomId={selectedClassroomId}
+                            onCreate={userCanManageClassrooms && !workstationPrincipal
+                                && (principal.role === "admin" || principal.role === "superadmin")
+                                ? openCreateClassroomForm : undefined}
                             onSelect={(id) => { const classroom = classrooms.find(item => item.id === id); if (classroom && !classroom.is_active) {openEditClassroomForm(classroom); return;} setWakeMessage(null); setSelectedClassroomId(id); }}
                         />
 

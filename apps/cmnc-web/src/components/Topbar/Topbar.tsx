@@ -10,8 +10,6 @@ type TopbarProps = {
     buildInfo: BuildInfo | null;
     onReload: () => void;
     reloadDisabled: boolean;
-    onCreateClassroom: () => void;
-    canCreateClassroom: boolean;
     canOpenAccessAdmin: boolean;
     canOpenMaintenance: boolean;
     canOpenSettings: boolean;
@@ -33,8 +31,6 @@ export function Topbar(props: TopbarProps) {
         buildInfo,
         onReload,
         reloadDisabled,
-        onCreateClassroom,
-        canCreateClassroom,
         canOpenAccessAdmin,
         canOpenMaintenance,
         canOpenRouters,
@@ -201,16 +197,6 @@ export function Topbar(props: TopbarProps) {
                         >
                             Аудитории
                         </button>
-
-                        {currentPage === "dashboard" && canCreateClassroom && (
-                            <button
-                                className="topbar-menu-item"
-                                type="button"
-                                onClick={() => runMenuAction(onCreateClassroom)}
-                            >
-                                Новая аудитория
-                            </button>
-                        )}
 
                         <div className="topbar-dropdown__separator" />
 

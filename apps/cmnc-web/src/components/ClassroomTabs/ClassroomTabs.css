@@ -14,6 +14,18 @@
     cursor: pointer;
 }
 
+.classroom-add-tab {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 22px;
+    line-height: 1;
+}
+
+.classroom-add-tab:hover {
+    background: #1f2937;
+}
+
 .active-tab {
     background: #1d4ed8;
     border-color: #2563eb;
