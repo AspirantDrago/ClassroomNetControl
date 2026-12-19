@@ -1117,17 +1117,16 @@ export function App() {
                                         />
                                     ))}
 
-                                <div className="classroom-action-tiles">
+                                <div className="classroom-action-tiles" key={dashboard.classroom.id}>
                                     {(canBlockClassroomWan || canAllowClassroomWan) && (
                                         <ClassroomInternetActions
-                                            key={dashboard.classroom.id}
                                             classroomName={dashboard.classroom.name}
                                             disabled={busyClassroomWanAction !== null || dashboard.classroom.id !== selectedClassroomId}
                                             onBlock={canBlockClassroomWan ? () => void handleBlockClassroomWan() : undefined}
                                             onAllow={canAllowClassroomWan ? () => void handleAllowClassroomWan() : undefined}
                                         />
                                     )}
-                                    <ClassroomVeyonActions key={dashboard.classroom.id}
+                                    <ClassroomVeyonActions
                                         classroomId={dashboard.classroom.id} classroomName={dashboard.classroom.name} veyonConfigured={veyonConfigured && dashboard.devices.some(device => !device.is_non_pc)}
                                         targetCount={dashboard.devices.filter(device => device.is_pinned && !device.is_non_pc && !device.veyon_bulk_protected).length}
                                         showPowerRow={hasPowerDownTargets || hasWakeTargets} role={principal.role}
