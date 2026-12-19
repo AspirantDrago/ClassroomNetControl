@@ -2,7 +2,7 @@ import { ClassroomInternetActions } from "./components/ClassroomInternetActions"
 import { SettingsPage } from "./pages/SettingsPage/SettingsPage";
 import { useDisplaySettings } from "./config/displaySettings";
 import { useNotify, bulkNotification } from "./components/Notifications/notificationContext";
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
     allowClassroomWan,
     allowDeviceWan,
@@ -1014,7 +1014,9 @@ export function App() {
     }
 
     return (
-        <div className="page">
+        <div className="page" style={currentPage === "dashboard" && deviceGrid.columnCount > 0
+            ? { "--device-grid-columns": deviceGrid.columnCount } as CSSProperties
+            : undefined}>
             <Topbar
                 onPersonalLogin={workstationPrincipal ? openWorkstationLogin : undefined}
                 currentPage={currentPage}

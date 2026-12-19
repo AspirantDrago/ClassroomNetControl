@@ -1,7 +1,7 @@
 .device-grid {
     display: grid;
-    grid-template-columns: repeat(var(--device-grid-columns), 128px);
-    gap: 2px;
+    grid-template-columns: repeat(var(--device-grid-columns), var(--device-grid-column-width, 128px));
+    gap: var(--device-grid-gap, 2px);
     align-items: stretch;
     overflow-x: auto;
     padding-bottom: 4px;
@@ -36,64 +36,4 @@
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
     gap: 2px;
     align-items: stretch;
-}
-
-@media (max-width: 700px) {
-    .device-grid {
-        grid-template-columns: repeat(var(--device-grid-columns), minmax(0, 1fr));
-        gap: 1px;
-    }
-
-    .device-grid-cell {
-        container-type: inline-size;
-    }
-
-    .device-grid .device-card,
-    .device-grid .empty-device-cell {
-        border-radius: 6px;
-    }
-
-    .device-grid .device-card {
-        padding: 2px;
-    }
-
-    .device-grid .device-thumbnail {
-        width: calc(100% + 4px);
-        margin-left: -2px;
-    }
-
-    .device-grid .device-title,
-    .device-grid .device-subtitle,
-    .device-grid .status-pill {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .device-grid .device-title {
-        font-size: clamp(8px, 22cqi, 14px);
-    }
-
-    .device-grid .device-actions > button {
-        display: block;
-        padding: 0;
-    }
-
-    .device-grid .status-pill {
-        height: auto;
-        padding: 3px 1px;
-        font-size: clamp(7px, 17cqi, 11px);
-    }
-
-    .device-grid .empty-device-cell {
-        min-height: 48px;
-        font-size: 9px;
-        overflow: hidden;
-    }
-}
-
-@container (max-width: 75px) {
-    .device-grid .device-subtitle {
-        display: none;
-    }
 }
