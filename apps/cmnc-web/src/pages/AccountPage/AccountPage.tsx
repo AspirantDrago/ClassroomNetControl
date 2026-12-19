@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import {
     extractErrorDetail,
     type CurrentPrincipal,
@@ -12,18 +12,12 @@ type AccountPageProps = {
 };
 
 export function AccountPage({ principal, onPrincipalChanged }: AccountPageProps) {
-    const [displayName, setDisplayName] = useState(principal.display_name ?? "");
+    const [editedDisplayName, setEditedDisplayName] = useState<string | null>(null);
+    const displayName = editedDisplayName ?? principal.display_name ?? "";
     const [password, setPassword] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [saved, setSaved] = useState(false);
-
-    useEffect(() => {
-        setDisplayName(principal.display_name ?? "");
-        setPassword("");
-        setError(null);
-        setSaved(false);
-    }, [principal.id, principal.display_name]);
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -48,6 +42,7 @@ export function AccountPage({ principal, onPrincipalChanged }: AccountPageProps)
             });
 
             onPrincipalChanged(updatedPrincipal);
+            setEditedDisplayName(null);
             setPassword("");
             setSaved(true);
         } catch (err) {
@@ -77,7 +72,7 @@ export function AccountPage({ principal, onPrincipalChanged }: AccountPageProps)
                             autoComplete="name"
                             value={displayName}
                             onChange={(event) => {
-                                setDisplayName(event.target.value);
+                                setEditedDisplayName(event.target.value);
                                 setSaved(false);
                             }}
                         />

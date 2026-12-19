@@ -1,3 +1,4 @@
+import { LdapProfilePanel } from "../LdapProfilePanel";
 import { VeyonKeyPanel } from "../Veyon/VeyonKeyPanel";
 import type { FormEvent } from "react";
 import type { AdminRouter, Classroom } from "../../api";
@@ -242,10 +243,12 @@ export function ClassroomFormModal(props: ClassroomFormModalProps) {
                     </div>
                 </form>
 
-                {form.mode === "edit" && form.classroom.is_active && <VeyonKeyPanel key={form.classroom.id} scope="classroom" scopeId={form.classroom.id} />}
-                {form.mode === "create" && <p className="muted">Ключ Veyon можно указать после создания аудитории.</p>}
+                {form.mode === "edit" && form.classroom.is_active && <VeyonKeyPanel key={"veyon-" + form.classroom.id} scope="classroom" scopeId={form.classroom.id} />}
+                {form.mode === "edit" && <LdapProfilePanel key={"ldap-" + form.classroom.id} scope="classroom" scopeId={form.classroom.id} />}
+                {form.mode === "create" && <p className="muted">Ключ Veyon и настройки LDAP можно указать после создания аудитории.</p>}
                 {form.mode === "edit" && form.classroom.is_active && onCamerasChanged && (
                     <ClassroomCamerasAdminPanel
+                        key={"cameras-" + form.classroom.id}
                         classroomId={form.classroom.id}
                         onChanged={onCamerasChanged}
                     />

@@ -81,7 +81,7 @@ logging.getLogger("uvicorn.access").addFilter(HealthCheckAccessFilter())
 @asynccontextmanager
 async def lifespan(app):
     clients = (auth_client, classroom_client, inventory_client, poller_client,
-               policy_sync_client, maintenance_client, camera_client)
+               policy_sync_client, maintenance_client, camera_client, ldap_client)
     async with httpx.AsyncClient(timeout=35, trust_env=False,
             limits=httpx.Limits(max_connections=100, max_keepalive_connections=30)) as veyon_http:
         app.state.veyon_http = veyon_http
@@ -112,6 +112,7 @@ poller_client = ServiceClient(settings.mikrotik_poller_service_url)
 policy_sync_client = ServiceClient(settings.policy_sync_service_url)
 maintenance_client = ServiceClient(settings.maintenance_service_url)
 camera_client = ServiceClient(settings.camera_service_url)
+ldap_client = ServiceClient(settings.ldap_service_url, trust_env=False)
 
 
 def extract_bearer_token(authorization: str | None) -> str | None:
@@ -3249,7 +3250,9 @@ from cmnc_api_gateway.veyon_routes import register_veyon_routes  # noqa: E402 - 
 from cmnc_api_gateway.command_routes import register_command_routes
 
 from cmnc_api_gateway.demo_routes import register_demo_routes
+from cmnc_api_gateway.ldap_routes import register_ldap_routes
 
 register_command_routes(app)
 register_demo_routes(app)
 register_veyon_routes(app)
+register_ldap_routes(app)

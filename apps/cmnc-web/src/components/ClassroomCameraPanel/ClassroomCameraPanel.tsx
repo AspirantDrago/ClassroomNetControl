@@ -79,9 +79,11 @@ export function ClassroomCameraPanel({
     const [discoveredResolutions, setDiscoveredResolutions] = useState<Partial<Record<CameraQuality, string>>>({});
     const [playbackResolutions, setPlaybackResolutions] = useState<Partial<Record<CameraQuality, string>>>({});
     const [isMuted, setIsMuted] = useState(true);
-    const [selectedQuality, setSelectedQuality] = useState<CameraQuality | null>(
-        defaultQuality,
-    );
+    const [qualitySelection, setQualitySelection] = useState({defaultQuality, selected: defaultQuality});
+    const selectedQuality = qualitySelection.defaultQuality === defaultQuality ? qualitySelection.selected : defaultQuality;
+    if (qualitySelection.defaultQuality !== defaultQuality) {
+        setQualitySelection({defaultQuality, selected: defaultQuality});
+    }
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -91,10 +93,6 @@ export function ClassroomCameraPanel({
             videoRef.current.muted = isMuted;
         }
     }, [isMuted]);
-
-    useEffect(() => {
-        setSelectedQuality(defaultQuality);
-    }, [defaultQuality]);
 
     const needsResolutions = camera.onvif && camera.qualities.some(
         (quality) => !camera.quality_resolutions?.[quality] && !discoveredResolutions[quality],
@@ -122,10 +120,7 @@ export function ClassroomCameraPanel({
 
     useEffect(() => {
         const video = videoRef.current;
-        if (!isOpen || !video || !sessionQuality) {
-            setFps(0);
-            return;
-        }
+        if (!isOpen || !video || !sessionQuality) return;
 
         const updateResolution = () => {
             const {videoWidth, videoHeight} = video;
@@ -161,6 +156,7 @@ export function ClassroomCameraPanel({
 
         return () => {
             window.clearInterval(timer);
+            setFps(0);
             video.removeEventListener("resize", updateResolution);
             video.removeEventListener("loadeddata", updateResolution);
             video.removeEventListener("playing", updateResolution);
@@ -183,10 +179,10 @@ export function ClassroomCameraPanel({
         const quality = camera.qualities.find((quality) => quality === value);
         if (!quality) return;
         setError(null);
-        setSelectedQuality(quality);
+        setQualitySelection({defaultQuality, selected: quality});
     }
 
-    async function useCameraLink(kind: "web" | "rtsp") {
+    async function handleCameraLink(kind: "web" | "rtsp") {
         if (camera.id === null || selectedQuality === null || openingCameraLink) return;
         let cameraTab: Window | null = null;
         setOpeningCameraLink(true);
@@ -338,7 +334,7 @@ export function ClassroomCameraPanel({
                                     <>
                                         <button type="button" className="classroom-camera-panel__control-button classroom-camera-panel__link-button"
                                             title="Открыть веб-интерфейс камеры" aria-label="Открыть веб-интерфейс камеры"
-                                            disabled={openingCameraLink} onClick={() => void useCameraLink("web")}>
+                                            disabled={openingCameraLink} onClick={() => void handleCameraLink("web")}>
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                                                 <circle cx="12" cy="12" r="9" />
                                                 <ellipse cx="12" cy="12" rx="4" ry="9" />
@@ -347,7 +343,7 @@ export function ClassroomCameraPanel({
                                         </button>
                                         <button type="button" className="classroom-camera-panel__control-button classroom-camera-panel__link-button"
                                             title="Скопировать RTSP-ссылку выбранного потока" aria-label="Скопировать RTSP-ссылку выбранного потока"
-                                            disabled={openingCameraLink} onClick={() => void useCameraLink("rtsp")}>
+                                            disabled={openingCameraLink} onClick={() => void handleCameraLink("rtsp")}>
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                                                 <rect x="8" y="8" width="12" height="12" rx="2" />
                                                 <path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2" />

@@ -99,7 +99,20 @@ export function App() {
     const [authBusy, setAuthBusy] = useState(false);
     const [showWorkstationLogin, setShowWorkstationLogin] = useState(false);
     const [authError, setAuthError] = useState<string | null>(null);
-    const [currentPage, setCurrentPage] = useState<AppPage>("dashboard");
+    const [requestedPage, setCurrentPage] = useState<AppPage>("dashboard");
+    const userCanOpenAccessAdmin = canOpenAccessAdmin(principal);
+    const userCanOpenMaintenance = canOpenMaintenance(principal);
+    const userCanManageClassrooms = canManageClassrooms(principal);
+    const userCanOpenRouters = userCanManageClassrooms;
+    const canOpenPage: Record<AppPage, boolean> = {
+        dashboard: true,
+        account: !workstationPrincipal,
+        settings: userCanOpenSettings,
+        access: userCanOpenAccessAdmin,
+        maintenance: userCanOpenMaintenance,
+        routers: userCanOpenRouters,
+    };
+    const currentPage = !workstationPrincipal && canOpenPage[requestedPage] ? requestedPage : "dashboard";
 
     const [classrooms, setClassrooms] = useState<Classroom[]>([]);
     const [routers, setRouters] = useState<AdminRouter[]>([]);
@@ -141,6 +154,7 @@ export function App() {
         setRouters([]);
         setSelectedClassroomId(null);
         setDashboard(null);
+        setLoading(false);
         setError(null);
         setBusyClassroomWanAction(null);
         setBusyDeleteObservedDeviceId(null);
@@ -183,13 +197,7 @@ export function App() {
     }, []);
 
     useEffect(() => {
-        if (principal === null) {
-            setClassrooms([]);
-            setSelectedClassroomId(null);
-            setDashboard(null);
-            setLoading(false);
-            return;
-        }
+        if (principal === null) return;
 
         let cancelled = false;
 
@@ -249,10 +257,7 @@ export function App() {
     }, [classroomTabKey, selectedClassroomId]);
 
     useEffect(() => {
-        if (principal === null || !canManageClassrooms(principal)) {
-            setRouters([]);
-            return;
-        }
+        if (principal === null || !canManageClassrooms(principal)) return;
 
         let cancelled = false;
 
@@ -969,11 +974,7 @@ export function App() {
             ? deviceForm.device.mac_address
             : null;
 
-    const userCanManageClassrooms = canManageClassrooms(principal);
     const userCanManageWorkstations = canManageWorkstations(principal);
-    const userCanOpenAccessAdmin = canOpenAccessAdmin(principal);
-    const userCanOpenMaintenance = canOpenMaintenance(principal);
-    const userCanOpenRouters = userCanManageClassrooms;
     const userCanViewDynamicDevices = canViewDynamicDevices(principal);
     const userCanControlWan = canControlWanForClassroom(principal, selectedClassroomId);
     const canBlockClassroomWan = userCanControlWan && dashboard?.devices.some(
@@ -984,22 +985,6 @@ export function App() {
     );
     const hasPowerDownTargets = veyonConfigured && (dashboard?.devices.some((device) => device.is_pinned && !device.is_non_pc && !device.veyon_bulk_protected) ?? false);
     const hasWakeTargets = dashboard?.devices.some((device) => device.is_pinned && !device.wol_protected) ?? false;
-
-    useEffect(() => {
-        if (workstationPrincipal && currentPage !== "dashboard") setCurrentPage("dashboard");
-        if (currentPage === "settings" && !userCanOpenSettings) setCurrentPage("dashboard");
-        if (currentPage === "access" && !userCanOpenAccessAdmin) {
-            setCurrentPage("dashboard");
-        }
-
-        if (currentPage === "maintenance" && !userCanOpenMaintenance) {
-            setCurrentPage("dashboard");
-        }
-
-        if (currentPage === "routers" && !userCanOpenRouters) {
-            setCurrentPage("dashboard");
-        }
-    }, [workstationPrincipal, currentPage, userCanOpenSettings, userCanOpenAccessAdmin, userCanOpenMaintenance, userCanOpenRouters]);
 
     if (!authChecked) {
         return (
@@ -1051,6 +1036,7 @@ export function App() {
             <main className="content">
                 {currentPage === "account" && !workstationPrincipal ? (
                     <AccountPage
+                        key={principal.id}
                         principal={principal}
                         onPrincipalChanged={updated => setPrincipal(current => current === principal ? updated : current)}
                     />

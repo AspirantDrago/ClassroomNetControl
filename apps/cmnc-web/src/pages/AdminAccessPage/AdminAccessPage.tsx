@@ -1,5 +1,5 @@
 import type { DisplaySettings } from "../../config/displaySettings";
-import {Fragment, type ReactNode, type FormEvent, useEffect, useMemo, useState} from "react";
+import {Fragment, type ReactNode, type FormEvent, useCallback, useEffect, useMemo, useState} from "react";
 import {
     type AdminRole,
     type AdminUser,
@@ -77,7 +77,7 @@ export function AdminAccessPage(props: AdminAccessPageProps) {
     const [roles, setRoles] = useState<AdminRole[]>([]);
     const [users, setUsers] = useState<AdminUser[]>([]);
     const [workstations, setWorkstations] = useState<AdminWorkstation[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [userForm, setUserForm] = useState<UserFormState | null>(null);
@@ -98,44 +98,28 @@ export function AdminAccessPage(props: AdminAccessPageProps) {
         return [...allowedRoles];
     }, [principal, roles]);
 
-    useEffect(() => {
-        void reload();
+    const loadDirectory = useCallback(() => Promise.all([
+        getAdminRoles(),
+        userManagementAllowed ? getAdminUsers() : Promise.resolve([]),
+        workstationManagementAllowed ? getAdminWorkstations() : Promise.resolve([]),
+        getAdminClassroomDirectory(),
+    ]).then(([loadedRoles, loadedUsers, loadedWorkstations, loadedDirectory]) => {
+        setError(null);
+        setClassroomDirectory(loadedDirectory);
+        setRoles(loadedRoles);
+        setUsers(loadedUsers);
+        setWorkstations(loadedWorkstations);
+    }).catch(err => {
+        setError(extractErrorDetail(err));
+    }).finally(() => setLoading(false)), [userManagementAllowed, workstationManagementAllowed]);
 
-        const intervalId = window.setInterval(() => {
-            if (document.visibilityState === "visible") {
-                void refreshPresence();
-            }
-        }, REFRESH_INTERVALS.adminPresence);
-
-        return () => window.clearInterval(intervalId);
-    }, []);
-
-    async function reload() {
+    function reload() {
         setLoading(true);
         setError(null);
-
-        try {
-            const [loadedRoles, loadedUsers, loadedWorkstations, loadedDirectory] = await Promise.all([
-                getAdminRoles(),
-                userManagementAllowed ? getAdminUsers() : Promise.resolve([]),
-                workstationManagementAllowed
-                    ? getAdminWorkstations()
-                    : Promise.resolve([]),
-                getAdminClassroomDirectory(),
-            ]);
-
-            setClassroomDirectory(loadedDirectory);
-            setRoles(loadedRoles);
-            setUsers(loadedUsers);
-            setWorkstations(loadedWorkstations);
-        } catch (err) {
-            setError(extractErrorDetail(err));
-        } finally {
-            setLoading(false);
-        }
+        return loadDirectory();
     }
 
-    async function refreshPresence() {
+    const refreshPresence = useCallback(async () => {
         try {
             const [loadedUsers, loadedWorkstations] = await Promise.all([
                 userManagementAllowed ? getAdminUsers() : Promise.resolve([]),
@@ -149,7 +133,19 @@ export function AdminAccessPage(props: AdminAccessPageProps) {
         } catch {
             // Оставляем последнее успешно загруженное состояние.
         }
-    }
+    }, [userManagementAllowed, workstationManagementAllowed]);
+
+    useEffect(() => {
+        void loadDirectory();
+
+        const intervalId = window.setInterval(() => {
+            if (document.visibilityState === "visible") {
+                void refreshPresence();
+            }
+        }, REFRESH_INTERVALS.adminPresence);
+
+        return () => window.clearInterval(intervalId);
+    }, [loadDirectory, refreshPresence]);
 
     function openCreateUserForm() {
         const defaultRole = manageableUserRoles[0] ?? "teacher";

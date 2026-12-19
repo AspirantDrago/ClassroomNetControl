@@ -1154,6 +1154,26 @@ export function saveVeyonKey(scope: "router" | "classroom", id: number, keyName:
 export function deleteVeyonKey(scope: "router" | "classroom", id: number): Promise<VeyonKeyInfo> {
     return request(`/api/admin/veyon/keys/${scope}/${id}`, {method: "DELETE"});
 }
+type LdapScope = "router" | "classroom";
+export type LdapProfile = {host: string; port: number; base_dn: string; bind_user: string; ca_pem: string};
+type LdapProfileInfo = {profile: LdapProfile | null; source: LdapScope | null};
+
+export function getLdapProfile(scope: LdapScope, id: number): Promise<LdapProfileInfo> {
+    return request(`/api/admin/ldap/profiles/${scope}/${id}`);
+}
+
+export function saveLdapProfile(scope: LdapScope, id: number, profile: LdapProfile & {password?: string}): Promise<LdapProfileInfo> {
+    return request(`/api/admin/ldap/profiles/${scope}/${id}`, {method: "PUT", body: JSON.stringify(profile)});
+}
+
+export function testLdapProfile(scope: LdapScope, id: number, profile: LdapProfile & {password?: string}): Promise<{ok: true}> {
+    return request(`/api/admin/ldap/profiles/${scope}/${id}/test`, {method: "POST", body: JSON.stringify(profile)});
+}
+
+export function deleteLdapProfile(scope: LdapScope, id: number): Promise<LdapProfileInfo> {
+    return request(`/api/admin/ldap/profiles/${scope}/${id}`, {method: "DELETE"});
+}
+
 export function refreshVeyonScreen(deviceId: number, signal?: AbortSignal): Promise<{accepted: boolean}> {
     return request(`/api/devices/${deviceId}/veyon/refresh`, {method: "POST", signal});
 }

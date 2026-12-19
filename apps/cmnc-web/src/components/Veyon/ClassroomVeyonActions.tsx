@@ -4,7 +4,8 @@ import { CommandOutputDialog } from "./CommandOutputDialog";
 import { useNotify, bulkNotification } from "../Notifications/notificationContext";
 import { useState, type ReactNode } from "react";
 import { extractErrorDetail, runVeyonClassroomAction, type VeyonDeviceAction } from "../../api";
-import { ActionDialog, actionTitles, type ActionPayload } from "./ActionDialog";
+import { ActionDialog } from "./ActionDialog";
+import { actionTitles, type ActionPayload } from "./actionTitles";
 
 const titles: Record<VeyonDeviceAction, string> = {
     ...actionTitles,

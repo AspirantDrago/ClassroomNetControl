@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     camera_service_url: str = "http://localhost:8005"
     veyon_bulk_concurrency: int = Field(default=30, ge=1, le=128)
     veyon_service_url: str = "http://cmnc-veyon-service:8008"
+    ldap_service_url: str = "http://cmnc-ldap-service:8009"
 
 
     model_config = SettingsConfigDict(

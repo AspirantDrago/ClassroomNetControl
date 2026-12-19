@@ -40,14 +40,11 @@ export function useCameraWebRtc(
     isOpen: boolean,
 ): Playback {
     const [playback, setPlayback] = useState<Playback>({phase: "connecting"});
+    const webRtcSupported = typeof RTCPeerConnection !== "undefined";
 
     useEffect(() => {
         const video = videoRef.current;
-        if (!isOpen || !video || cameraId === null || quality === null) return;
-        if (typeof RTCPeerConnection === "undefined") {
-            setPlayback({phase: "retrying", error: "Этот браузер не поддерживает WebRTC."});
-            return;
-        }
+        if (!isOpen || !video || cameraId === null || quality === null || !webRtcSupported) return;
 
         let attempt: AbortController | undefined;
         let release: (() => void) | undefined;
@@ -184,7 +181,9 @@ export function useCameraWebRtc(
             window.removeEventListener("pagehide", pageHide);
             window.removeEventListener("pageshow", pageShow);
         };
-    }, [cameraId, classroomId, isOpen, quality, videoRef]);
+    }, [cameraId, classroomId, isOpen, quality, videoRef, webRtcSupported]);
 
-    return playback;
+    return isOpen && !webRtcSupported
+        ? {phase: "retrying", error: "Этот браузер не поддерживает WebRTC."}
+        : playback;
 }

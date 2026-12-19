@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
     downloadMaintenanceDatabaseBackup,
     extractErrorDetail,
@@ -168,10 +168,10 @@ export function MaintenancePage() {
         }
     }
 
-    function closeLogs() {
+    const closeLogs = useCallback(() => {
         ++logsRequestRef.current;
         setLogsDialog(null);
-    }
+    }, []);
 
     function handleLogsTailChange(tail: LogsTail) {
         if (!logsDialog) {
@@ -351,10 +351,9 @@ export function MaintenancePage() {
         };
     }, []);
 
+    const logsOpen = logsDialog !== null;
     useEffect(() => {
-        if (!logsDialog) {
-            return;
-        }
+        if (!logsOpen) return;
 
         function handleKeyDown(event: KeyboardEvent) {
             if (event.key === "Escape") {
@@ -367,21 +366,21 @@ export function MaintenancePage() {
         return () => {
             window.removeEventListener("keydown", handleKeyDown);
         };
-    }, [logsDialog !== null]);
+    }, [logsOpen, closeLogs]);
 
     useEffect(() => {
-        if (!logsDialog || !logsContentRef.current) {
-            return;
-        }
+        if (!logsOpen || !logsContentRef.current) return;
 
-        requestAnimationFrame(() => {
+        const frame = requestAnimationFrame(() => {
             if (!logsContentRef.current) {
                 return;
             }
 
             logsContentRef.current.scrollTop = logsContentRef.current.scrollHeight;
         });
+        return () => cancelAnimationFrame(frame);
     }, [
+        logsOpen,
         logsDialog?.container.id,
         logsDialog?.tail,
         logsDialog?.logs,

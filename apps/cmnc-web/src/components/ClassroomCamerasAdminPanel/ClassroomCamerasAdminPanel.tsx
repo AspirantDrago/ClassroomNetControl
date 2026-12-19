@@ -195,7 +195,6 @@ export function ClassroomCamerasAdminPanel({
             }
         }
 
-        setForm(null);
         void loadCameras();
 
         return () => {

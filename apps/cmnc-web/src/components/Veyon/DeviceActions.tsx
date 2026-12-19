@@ -2,7 +2,8 @@ import { DemonstrationControls } from "./DemonstrationControls";
 import { CommandOutputDialog } from "./CommandOutputDialog";
 import { useState } from "react";
 import { extractErrorDetail, runVeyonAction, type DashboardDevice, type VeyonDeviceAction } from "../../api";
-import { ActionDialog, actionTitles as titles, type ActionPayload as Payload } from "./ActionDialog";
+import { ActionDialog } from "./ActionDialog";
+import { actionTitles as titles, type ActionPayload as Payload } from "./actionTitles";
 
 export function DeviceActions({admin, canDemonstrate, device, veyonConfigured, canControlWan, wanBusy, wakeBusy, powerBusy, onToggleWan, onWake, onPower}: {
     admin: boolean; canDemonstrate: boolean; device: DashboardDevice; veyonConfigured: boolean; canControlWan: boolean; wanBusy: boolean; wakeBusy: boolean; powerBusy: boolean;

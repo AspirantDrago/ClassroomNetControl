@@ -23,9 +23,9 @@ def workstation(role="workstation"):
 
 def forbid_upstream(monkeypatch):
     denied=AsyncMock(side_effect=AssertionError("Forbidden request reached an internal service"))
-    for name in ("auth_client","classroom_client","inventory_client","maintenance_client","camera_client","poller_client","policy_sync_client"):
+    for name in ("auth_client","classroom_client","inventory_client","maintenance_client","camera_client","poller_client","policy_sync_client","ldap_client"):
         client=getattr(gateway,name)
-        for method in ("get_json","post_json","patch_json","delete_json","post_file","get_bytes"):
+        for method in ("get_json","post_json","patch_json","delete_json","post_file","get_bytes","request_json"):
             monkeypatch.setattr(client,method,denied)
     monkeypatch.setattr(veyon_routes,"service_call",denied)
     monkeypatch.setattr(command_routes,"service_call",denied)

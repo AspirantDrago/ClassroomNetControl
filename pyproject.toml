@@ -15,6 +15,7 @@ members = [
     "services/cmnc-camera-service",
     "services/cmnc-maintenance-service",
     "services/cmnc-veyon-service",
+    "services/cmnc-ldap-service",
     "services/cmnc-mikrotik-poller-service",
     "services/cmnc-policy-sync-service",
 ]

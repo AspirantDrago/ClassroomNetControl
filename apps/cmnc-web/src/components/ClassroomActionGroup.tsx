@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 const groups = {
     internet: { label: "Интернет", color: "#60a5fa", icon: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><ellipse cx="12" cy="12" rx="4" ry="9" /></> },
@@ -49,15 +49,19 @@ export function ClassroomActionGroup({ group, classroomName, disabled, footer, c
     footer?: ReactNode;
     children: (close: () => void) => ReactNode;
 }) {
-    const dialog = useRef<HTMLDialogElement>(null);
+    const dialogId = useId();
     const titleId = useId();
     const definition = groups[group];
     const title = "dialogTitle" in definition ? definition.dialogTitle : definition.label;
-    const close = () => dialog.current?.close();
+    function getDialog() {
+        const element = document.getElementById(dialogId);
+        return element instanceof HTMLDialogElement ? element : null;
+    }
+    const close = () => getDialog()?.close();
 
     return <>
-        <ClassroomActionTile group={group} disabled={disabled} onClick={() => dialog.current?.showModal()} />
-        <dialog ref={dialog} className="modal-card classroom-action-dialog" aria-labelledby={titleId}>
+        <ClassroomActionTile group={group} disabled={disabled} onClick={() => getDialog()?.showModal()} />
+        <dialog id={dialogId} className="modal-card classroom-action-dialog" aria-labelledby={titleId}>
             <div className="modal-header">
                 <div>
                     <h3 id={titleId}>{title}</h3>
