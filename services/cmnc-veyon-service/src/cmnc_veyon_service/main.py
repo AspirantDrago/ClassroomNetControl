@@ -455,8 +455,10 @@ class DeviceActionInput(Target, DeviceAction):
 
 @app.post("/internal/device/action")
 async def device_action(payload: DeviceActionInput):
+    if payload.action == "screen-on":
+        return await app.state.screen_locks.unlock_device(payload)
     return await app.state.bridge.operate(payload, payload.action,
-        arguments=payload.feature_arguments(), active=payload.action != "screen-on")
+        arguments=payload.feature_arguments())
 
 
 @app.post("/internal/device/power")

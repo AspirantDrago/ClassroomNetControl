@@ -18,7 +18,7 @@ async def test_classroom_lock_retries_offline_device_and_cancels_on_unlock(monke
 
     monkeypatch.setattr(screen_modes, "asyncio", SimpleNamespace(
         create_task=asyncio.create_task, gather=asyncio.gather,
-        timeout=asyncio.timeout, sleep=wait_for_retry,
+        timeout=asyncio.timeout, sleep=wait_for_retry, Lock=asyncio.Lock,
     ))
 
     async def apply_mode(_target, _mode):
@@ -29,7 +29,7 @@ async def test_classroom_lock_retries_offline_device_and_cancels_on_unlock(monke
     ensure_mode = AsyncMock(side_effect=apply_mode)
     bridge = SimpleNamespace(ensure_mode=ensure_mode, mode_capacity=asyncio.Semaphore(1), operate=AsyncMock())
     locks = screen_modes.ClassroomScreenLocks(bridge)
-    target = object()
+    target = SimpleNamespace(device_id=1, classroom_id=7)
     try:
         locks.set(7, [target], True)
         retry.release()
@@ -42,5 +42,46 @@ async def test_classroom_lock_retries_offline_device_and_cancels_on_unlock(monke
         await asyncio.wait_for(locks.tasks[7], timeout=1)
         bridge.operate.assert_awaited_once_with(target, "screen-on", active=False)
         assert ensure_mode.await_count == 2
+    finally:
+        await locks.close()
+
+
+@pytest.mark.asyncio
+async def test_individual_unlock_excludes_device_until_new_classroom_lock(monkeypatch):
+    allow_next_check = asyncio.Semaphore(0)
+    completed = asyncio.Queue()
+
+    async def wait_for_retry(_seconds):
+        await completed.put(None)
+        await allow_next_check.acquire()
+
+    monkeypatch.setattr(screen_modes, "asyncio", SimpleNamespace(
+        create_task=asyncio.create_task, gather=asyncio.gather,
+        timeout=asyncio.timeout, sleep=wait_for_retry, Lock=asyncio.Lock,
+    ))
+
+    bridge = SimpleNamespace(ensure_mode=AsyncMock(), operate=AsyncMock())
+    locks = screen_modes.ClassroomScreenLocks(bridge)
+    first = SimpleNamespace(device_id=1, classroom_id=7)
+    second = SimpleNamespace(device_id=2, classroom_id=7)
+    devices = [first, second]
+    try:
+        locks.set(7, devices, True)
+        await asyncio.wait_for(completed.get(), timeout=1)
+        await locks.unlock_device(first)
+        bridge.operate.assert_awaited_once_with(first, "screen-on", active=False)
+        assert locks.targets[7] == [second]
+
+        bridge.ensure_mode.reset_mock()
+        for _ in range(2):
+            allow_next_check.release()
+            await asyncio.wait_for(completed.get(), timeout=1)
+        assert [call.args[0] for call in bridge.ensure_mode.await_args_list] == [second, second]
+
+        bridge.ensure_mode.reset_mock()
+        locks.set(7, devices, True)
+        await asyncio.wait_for(completed.get(), timeout=1)
+        assert locks.targets[7] == devices
+        assert [call.args[0] for call in bridge.ensure_mode.await_args_list] == devices
     finally:
         await locks.close()
