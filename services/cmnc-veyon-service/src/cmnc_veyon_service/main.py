@@ -457,6 +457,8 @@ class DeviceActionInput(Target, DeviceAction):
 async def device_action(payload: DeviceActionInput):
     if payload.action == "screen-on":
         return await app.state.screen_locks.unlock_device(payload)
+    if payload.action == "screen-off":
+        return await app.state.screen_locks.lock_device(payload)
     return await app.state.bridge.operate(payload, payload.action,
         arguments=payload.feature_arguments())
 
@@ -550,7 +552,7 @@ async def set_classroom_screen_lock(classroom_id: int, payload: ClassroomScreenL
 
 @app.get("/internal/classrooms/{classroom_id}/screen-modes")
 async def get_classroom_screen_modes(classroom_id: int):
-    modes = {target.device_id: "screen-lock" for target in app.state.screen_locks.targets.get(classroom_id, [])}
+    modes = dict.fromkeys(app.state.screen_locks.locked_device_ids(classroom_id), "screen-lock")
     for session in app.state.demonstrations.sessions.values():
         if session.enforce and session.classroom_id == classroom_id and not session.stopping:
             modes.update((target.device_id, session.mode) for target in session.targets)

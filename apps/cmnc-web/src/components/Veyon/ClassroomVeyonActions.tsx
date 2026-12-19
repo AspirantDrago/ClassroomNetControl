@@ -15,8 +15,8 @@ const titles: Record<VeyonDeviceAction, string> = {
     message: "Сообщение всем", website: "Открыть сайт всем", command: "Выполнить команду всем",
 };
 
-export function ClassroomVeyonActions({classroomId, classroomName, targetCount, showPowerRow, veyonConfigured, role, disabled, onBusyChange, children}: {
-    classroomId: number; classroomName: string; targetCount: number; showPowerRow: boolean; veyonConfigured: boolean;
+export function ClassroomVeyonActions({classroomId, classroomName, targetCount, lockedCount, ignoredCount, showPowerRow, veyonConfigured, role, disabled, onBusyChange, children}: {
+    classroomId: number; classroomName: string; targetCount: number; lockedCount: number; ignoredCount: number; showPowerRow: boolean; veyonConfigured: boolean;
     role?: string; disabled: boolean; onBusyChange: (busy: boolean) => void; children: (close: () => void) => ReactNode;
 }) {
     const [outputDialog, setOutputDialog] = useState(false);
@@ -70,8 +70,26 @@ export function ClassroomVeyonActions({classroomId, classroomName, targetCount, 
             <ClassroomActionGroup group="authorization" classroomName={classroomName}>
                 {close => <>{button(close, "login", "success-button", true)}{button(close, "logout", "danger-button", true)}</>}
             </ClassroomActionGroup>
-            <ClassroomActionGroup group="attention" classroomName={classroomName}>
-                {close => <>{button(close, "screen-off", "danger-button")}{button(close, "screen-on", "success-button")}</>}
+            <ClassroomActionGroup group="attention" classroomName={classroomName}
+                footer={<div className="classroom-attention-count muted">
+                    <div>Устройств для применения: {targetCount}</div>
+                    {ignoredCount > 0 && <div>Будет пропущено: {ignoredCount}</div>}
+                </div>}>
+                {close => <div className="classroom-attention-buttons">
+                    {(["screen-off", "screen-on"] as const)
+                        .filter(action => action === "screen-off" ? lockedCount < targetCount : lockedCount > 0)
+                        .map(action => (
+                        <button key={action} type="button" className={action === "screen-off" ? "danger-button" : "success-button"}
+                            disabled={busy || disabled} onClick={() => { close(); void send({action}); }}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <rect x="4" y="11" width="16" height="10" rx="2" />
+                                <path d={action === "screen-off" ? "M7 11V7a5 5 0 0 1 10 0v4" : "M7 11V7a5 5 0 0 1 10 0"} />
+                                <path d="M12 15v2" />
+                            </svg>
+                            <span>{titles[action]}</span>
+                        </button>
+                    ))}
+                </div>}
             </ClassroomActionGroup>
             <ClassroomActionTile group="message" disabled={busy || disabled} onClick={() => setDialog("message")} />
             <ClassroomActionTile group="website" disabled={busy || disabled} onClick={() => setDialog("website")} />

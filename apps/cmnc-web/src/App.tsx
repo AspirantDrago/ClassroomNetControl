@@ -1131,6 +1131,8 @@ export function App() {
                                     <ClassroomVeyonActions
                                         classroomId={dashboard.classroom.id} classroomName={dashboard.classroom.name} veyonConfigured={veyonConfigured && dashboard.devices.some(device => !device.is_non_pc)}
                                         targetCount={dashboard.devices.filter(device => device.is_pinned && !device.is_non_pc && !device.veyon_bulk_protected).length}
+                                        lockedCount={dashboard.devices.filter(device => device.is_pinned && !device.is_non_pc && !device.veyon_bulk_protected && device.screen_mode === "screen-lock").length}
+                                        ignoredCount={dashboard.devices.filter(device => device.is_pinned && !device.is_non_pc && device.veyon_bulk_protected).length}
                                         showPowerRow={hasPowerDownTargets || hasWakeTargets} role={principal.role}
                                         disabled={busyPower || dashboard.classroom.id !== selectedClassroomId} onBusyChange={setBusyPower}>
                                             {close => <>

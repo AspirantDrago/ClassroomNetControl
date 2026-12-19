@@ -10,6 +10,7 @@ class ClassroomScreenLocks:
         self.bridge = bridge
         self.targets = {}
         self.tasks = {}
+        self.individual_locks = {}
         self.device_locks = WeakValueDictionary()
 
     def set(self, classroom_id, targets, active):
@@ -37,6 +38,17 @@ class ClassroomScreenLocks:
             lock = self.device_locks[device_id] = asyncio.Lock()
         return lock
 
+    def locked_device_ids(self, classroom_id):
+        return {target.device_id for target in self.targets.get(classroom_id, [])} | {
+            device_id for device_id, room in self.individual_locks.items() if room == classroom_id
+        }
+
+    async def lock_device(self, target):
+        async with self._device_lock(target.device_id):
+            result = await self.bridge.operate(target, "screen-off")
+            self.individual_locks[target.device_id] = target.classroom_id
+            return result
+
     async def unlock_device(self, target):
         targets = self.targets.get(target.classroom_id)
         if targets is not None:
@@ -44,7 +56,12 @@ class ClassroomScreenLocks:
 
         # A check may already be setting the lock. Unlock after it finishes.
         async with self._device_lock(target.device_id):
-            return await self.bridge.operate(target, "screen-on", active=False)
+            return await self._unlock(target)
+
+    async def _unlock(self, target):
+        result = await self.bridge.operate(target, "screen-on", active=False)
+        self.individual_locks.pop(target.device_id, None)
+        return result
 
     async def run(self, targets, active, previous):
         if previous:
@@ -57,8 +74,8 @@ class ClassroomScreenLocks:
                         if target in targets:
                             await self.bridge.ensure_mode(target, "screen-off")
                 else:
-                    async with self.bridge.mode_capacity, asyncio.timeout(25):
-                        await self.bridge.operate(target, "screen-on", active=False)
+                    async with asyncio.timeout(25), self._device_lock(target.device_id), self.bridge.mode_capacity:
+                        await self._unlock(target)
 
         while True:
             await asyncio.gather(*(apply(target) for target in targets))

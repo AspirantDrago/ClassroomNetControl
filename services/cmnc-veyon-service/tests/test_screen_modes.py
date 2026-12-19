@@ -85,3 +85,21 @@ async def test_individual_unlock_excludes_device_until_new_classroom_lock(monkey
         assert [call.args[0] for call in bridge.ensure_mode.await_args_list] == devices
     finally:
         await locks.close()
+
+
+@pytest.mark.asyncio
+async def test_individual_screen_lock_is_reported_until_classroom_unlock():
+    bridge = SimpleNamespace(operate=AsyncMock(), mode_capacity=asyncio.Semaphore(1))
+    locks = screen_modes.ClassroomScreenLocks(bridge)
+    target = SimpleNamespace(device_id=1, classroom_id=7)
+    try:
+        await locks.lock_device(target)
+        assert locks.locked_device_ids(7) == {1}
+        assert not locks.locked_device_ids(8)
+
+        locks.set(7, [target], False)
+        await asyncio.wait_for(locks.tasks[7], timeout=1)
+        assert not locks.locked_device_ids(7)
+        bridge.operate.assert_awaited_with(target, "screen-on", active=False)
+    finally:
+        await locks.close()
