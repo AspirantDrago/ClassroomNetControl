@@ -42,7 +42,7 @@ export function DeviceCard(props: DeviceCardProps) {
                 onClick={(event) => { event.stopPropagation(); onEdit(device); }} />
             <div className="device-card-content">
                 {showThumbnails && !device.is_non_pc && (screenLocked || fullscreenDemo) && (
-                    <div className="device-mode-preview" role="img"
+                    <div className="device-mode-preview device-thumbnail-preview" role="img"
                         aria-label={screenModeLabel} title={screenModeLabel}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
                             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

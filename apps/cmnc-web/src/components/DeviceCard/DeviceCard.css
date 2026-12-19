@@ -181,8 +181,6 @@
 
 .device-card.device-non-pc { border-color: #3b82f6; }
 
-.device-mode-preview ~ .device-description { display: none; }
-
 .device-mode-preview {
     display: grid;
     grid-area: 1 / 1;
@@ -194,9 +192,7 @@
     color: #e5e7eb;
 }
 
-.device-offline .device-mode-preview ~ .device-description { display: none; }
-
-.device-mode-preview {
+.device-offline .device-mode-preview {
     background: #797979;
 }
 
