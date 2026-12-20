@@ -53,3 +53,5 @@
     outline: 2px solid #60a5fa;
     outline-offset: -2px;
 }
+
+.classroom-overview-icon { width: 20px; height: 20px; display: block; }

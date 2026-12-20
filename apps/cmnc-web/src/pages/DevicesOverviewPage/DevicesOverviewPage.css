@@ -33,3 +33,48 @@
 .devices-overview-link { color: #93c5fd; font: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .devices-overview-link:hover { text-decoration: underline; }
 .devices-overview-online { color: #4ade80; }
+
+.devices-overview-search { flex: 0 0 100%; width: 100%; }
+.devices-overview-rooms { position: relative; z-index: 1; max-width: 100%; }
+.devices-overview-rooms summary {
+    cursor: pointer;
+    padding: 8px 10px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #111827;
+}
+.devices-overview-rooms-popup {
+    position: absolute;
+    inset-inline-start: 0;
+    top: calc(100% + 4px);
+    width: min(340px, calc(100vw - 36px));
+    padding: 10px;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: #111827;
+    box-shadow: 0 8px 20px #020617b3;
+}
+.devices-overview-room-actions, .devices-overview-toggle-groups, .devices-overview-toggle-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.devices-overview-room-options { display: grid; gap: 8px; padding-top: 10px; max-height: 250px; overflow: auto; }
+.devices-overview-room-options label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.devices-overview-room-options input { width: auto; }
+.devices-overview-toggle-groups { gap: 12px 20px; }
+.devices-overview-toggle {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: #374151;
+    color: #e5e7eb;
+    padding: 6px 10px;
+    font: inherit;
+    cursor: pointer;
+}
+.devices-overview-toggle--include { background: #166534; border-color: #22c55e; }
+.devices-overview-toggle--exclude { background: #991b1b; border-color: #ef4444; text-decoration: line-through; }
+.devices-overview-count { margin: 14px 0 8px; }
+.devices-overview-sort { color: inherit; font: inherit; padding: 0; background: none; border: 0; cursor: pointer; }
+.devices-overview-sort:hover { color: #bfdbfe; }

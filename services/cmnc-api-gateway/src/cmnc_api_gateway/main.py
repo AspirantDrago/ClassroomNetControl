@@ -825,10 +825,12 @@ async def get_device_overview(request: Request, authorization: str | None = Head
             if not entry["classroom"].get("is_service") or can_access_service_classrooms(principal)
         ]
         router_ids = sorted({get_classroom_router_id(entry["classroom"]) for entry in rooms})
-        observations = await asyncio.gather(*(
-            inventory_client.get_json(f"/internal/routers/{router_id}/observed-devices")
-            for router_id in router_ids
-        ))
+        from cmnc_api_gateway.veyon_routes import overview_screen_locks
+
+        locks, *observations = await asyncio.gather(
+            overview_screen_locks([entry["classroom"]["id"] for entry in rooms]),
+            *(inventory_client.get_json(f"/internal/routers/{router_id}/observed-devices") for router_id in router_ids),
+        )
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Не удалось загрузить сводный список устройств") from exc
 
@@ -854,6 +856,12 @@ async def get_device_overview(request: Request, authorization: str | None = Head
                 mac_address=mac, ip=device.get("static_ip") or seen.get("active_ip"),
                 online=online, last_seen_at=seen.get("last_seen_at"),
                 current_user_known=known, current_user=user.get("current_user") if known else None,
+                powered_on=online or user.get("current_user_known") is True,
+                wan_blocked=not device["wan_allowed"] if "wan_allowed" in device else None,
+                screen_blocked=device["id"] in locks if locks is not None and not device.get("is_non_pc") else None,
+                wan_protected=device.get("wan_protected", False),
+                veyon_bulk_protected=device.get("veyon_bulk_protected", False),
+                wol_protected=device.get("wol_protected", False),
             ))
         if can_view_dynamic_devices(principal):
             for mac, seen in observed.items():
@@ -862,7 +870,7 @@ async def get_device_overview(request: Request, authorization: str | None = Head
                 rows.append(DeviceOverviewRow(
                     **scope, id=seen["id"], kind="observed", name=seen.get("hostname") or mac,
                     mac_address=mac, ip=seen.get("active_ip"), online=bool(seen.get("active")),
-                    last_seen_at=seen.get("last_seen_at"),
+                    powered_on=bool(seen.get("active")), last_seen_at=seen.get("last_seen_at"),
                 ))
     return rows
 

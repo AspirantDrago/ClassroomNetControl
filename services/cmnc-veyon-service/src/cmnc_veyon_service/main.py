@@ -559,6 +559,19 @@ async def get_classroom_screen_modes(classroom_id: int):
     return modes
 
 
+class ScreenLockOverviewRequest(BaseModel):
+    classroom_ids: list[int]
+
+
+@app.post("/internal/screen-locks/overview")
+async def get_screen_lock_overview(payload: ScreenLockOverviewRequest):
+    return sorted({
+        device_id
+        for classroom_id in payload.classroom_ids
+        for device_id in app.state.screen_locks.locked_device_ids(classroom_id)
+    })
+
+
 @app.get("/internal/demonstrations/{session_id}")
 async def get_demonstration(session_id: str):
     return app.state.demonstrations.get(session_id).public()

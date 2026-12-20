@@ -329,6 +329,12 @@ export type DeviceOverviewRow = {
     current_user: string | null;
     last_seen_at: string | null;
     kind: "pc" | "non-pc" | "observed";
+    powered_on: boolean;
+    wan_blocked: boolean | null;
+    screen_blocked: boolean | null;
+    wan_protected: boolean;
+    veyon_bulk_protected: boolean;
+    wol_protected: boolean;
 };
 
 export function getDeviceOverview(signal?: AbortSignal): Promise<DeviceOverviewRow[]> {

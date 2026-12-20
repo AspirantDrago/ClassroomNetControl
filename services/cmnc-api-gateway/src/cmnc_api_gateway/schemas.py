@@ -50,6 +50,12 @@ class DeviceOverviewRow(BaseModel):
     current_user: str | None = None
     last_seen_at: datetime | None = None
     kind: Literal["pc", "non-pc", "observed"]
+    powered_on: bool = False
+    wan_blocked: bool | None = None
+    screen_blocked: bool | None = None
+    wan_protected: bool = False
+    veyon_bulk_protected: bool = False
+    wol_protected: bool = False
 
 
 class DynamicDevice(BaseModel):

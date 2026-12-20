@@ -122,7 +122,13 @@ export function ClassroomTabs(props: ClassroomTabsProps) {
             onLostPointerCapture={event => { if (event.target === event.currentTarget) finishPointer(event, false); }}
             onContextMenu={event => { if (hold.current || dragging.current) event.preventDefault(); }}>
             {onOpenOverview && <button type="button" className={overviewOpen ? "tab active-tab" : "tab"}
-                aria-current={overviewOpen ? "page" : undefined} onClick={onOpenOverview}>Все устройства</button>}
+                aria-current={overviewOpen ? "page" : undefined} aria-label="Все устройства" title="Все устройства"
+                onClick={onOpenOverview}>
+                <svg className="classroom-overview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    strokeWidth="3.5" strokeLinecap="round" aria-hidden="true">
+                    <path d="M12 3v18M4.2 7.5l15.6 9m0-9-15.6 9" />
+                </svg>
+            </button>}
             {(visibleClassrooms.length > 1 || onOpenOverview) && visibleClassrooms.map((classroom) => {
                 const className = [
                     "tab",

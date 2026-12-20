@@ -164,6 +164,19 @@ async def classroom_screen_modes(classroom_id: int):
         return {}
 
 
+async def overview_screen_locks(classroom_ids: list[int]) -> set[int] | None:
+    if not classroom_ids:
+        return set()
+    if getattr(gateway.app.state, "veyon_http", None) is None:
+        return None
+    try:
+        async with asyncio.timeout(2):
+            response = await service_call("POST", "/internal/screen-locks/overview", {"classroom_ids": classroom_ids})
+            return set(response.json())
+    except (HTTPException, TimeoutError, ValueError, TypeError):
+        return None
+
+
 # Only configuration metadata is cached, never user permissions or private keys.
 _CONFIGURATION_TTL = 3600
 _configuration_cache: dict[tuple[int, int], tuple[float, bool]] = {}
