@@ -322,6 +322,7 @@ export type DeviceOverviewRow = {
     classroom_id: number;
     classroom_name: string;
     name: string;
+    hostname?: string | null;
     mac_address: string;
     ip: string | null;
     online: boolean;

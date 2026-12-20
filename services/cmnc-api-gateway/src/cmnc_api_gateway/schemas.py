@@ -43,6 +43,7 @@ class DeviceOverviewRow(BaseModel):
     classroom_id: int
     classroom_name: str
     name: str
+    hostname: str | None = None
     mac_address: str
     ip: str | None = None
     online: bool

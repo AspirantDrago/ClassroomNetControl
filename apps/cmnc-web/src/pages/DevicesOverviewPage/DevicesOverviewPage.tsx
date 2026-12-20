@@ -47,6 +47,15 @@ function compareRows(left: DeviceOverviewRow, right: DeviceOverviewRow, key: Sor
     return collator.compare(left[key] ?? "", right[key] ?? "");
 }
 
+function normalizeMacSearch(search: string) {
+    // A complete address can use any single character between octets.
+    if (/^(?:[0-9a-f]{2}.){5}[0-9a-f]{2}$/su.test(search)) {
+        return Array.from(search).filter((_, index) => index % 3 !== 2).join("");
+    }
+    const compact = search.replace(/[^\p{L}\p{N}]/gu, "");
+    return /^[0-9a-f]{2,12}$/.test(compact) ? compact : "";
+}
+
 export function DevicesOverviewPage({canViewObserved, canManageCommands, canDemonstrate, onOpenDevice}: Props) {
     const [rows, setRows] = useState<DeviceOverviewRow[]>([]);
     const [selectedDevices, setSelectedDevices] = useState<Set<number>>(new Set());
@@ -73,7 +82,8 @@ export function DevicesOverviewPage({canViewObserved, canManageCommands, canDemo
     }, [refresh]);
 
     const rooms = new Map(rows.map(row => [row.classroom_id, row.classroom_name]));
-    const search = query.trim().toLocaleLowerCase();
+    const search = query.trim().toLowerCase();
+    const macSearch = normalizeMacSearch(search);
     const visible = rows.filter(row =>
         (selectedRooms === null || selectedRooms.has(row.classroom_id))
         && (!kind || row.kind === kind)
@@ -81,8 +91,9 @@ export function DevicesOverviewPage({canViewObserved, canManageCommands, canDemo
             const state = filters[key];
             return state === "include" ? row[key] === true : state !== "exclude" || row[key] !== true;
         }))
-        && [row.classroom_name, row.name, row.ip, row.mac_address, row.current_user]
-            .some(value => value?.toLocaleLowerCase().includes(search)));
+        && ([row.classroom_name, row.name, row.hostname, row.ip, row.mac_address, row.current_user]
+            .some(value => value?.toLowerCase().includes(search))
+            || (macSearch !== "" && row.mac_address.toLowerCase().replace(/[^0-9a-f]/g, "").includes(macSearch))));
     if (sort) visible.sort((left, right) => compareRows(left, right, sort.key) * (sort.descending ? -1 : 1));
     const selectedRoomCount = selectedRooms === null ? rooms.size : [...rooms.keys()].filter(id => selectedRooms.has(id)).length;
 
@@ -126,7 +137,7 @@ export function DevicesOverviewPage({canViewObserved, canManageCommands, canDemo
         <OverviewActions selection={selection} canManageCommands={canManageCommands} canDemonstrate={canDemonstrate} />
         <div className="devices-overview-filters">
             <input className="devices-overview-search" type="search" aria-label="Поиск устройств"
-                placeholder="Имя, IP, MAC или пользователь" value={query} onChange={event => setQuery(event.target.value)} />
+                placeholder="Имя, hostname, IP, MAC или пользователь" value={query} onChange={event => setQuery(event.target.value)} />
             <details className="devices-overview-rooms" onKeyDown={event => {
                 if (event.key === "Escape" && event.currentTarget.open) {
                     event.currentTarget.open = false;

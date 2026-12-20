@@ -935,9 +935,10 @@ async def get_device_overview(request: Request, authorization: str | None = Head
             online = bool(seen.get("active"))
             user = snapshot["users"].get(str(device["id"]), {})
             known = online and not device.get("is_non_pc") and user.get("current_user_known") is True
+            hostname = seen.get("hostname") or device.get("hostname")
             rows.append(DeviceOverviewRow(
                 **scope, id=device["id"], kind="non-pc" if device.get("is_non_pc") else "pc",
-                name=device.get("inventory_name") or seen.get("hostname") or device.get("hostname") or mac,
+                name=device.get("inventory_name") or hostname or mac, hostname=hostname,
                 mac_address=mac, ip=device.get("static_ip") or seen.get("active_ip"),
                 online=online, last_seen_at=seen.get("last_seen_at"),
                 current_user_known=known, current_user=user.get("current_user") if known else None,
@@ -954,6 +955,7 @@ async def get_device_overview(request: Request, authorization: str | None = Head
                     continue
                 rows.append(DeviceOverviewRow(
                     **scope, id=seen["id"], kind="observed", name=seen.get("hostname") or mac,
+                    hostname=seen.get("hostname"),
                     mac_address=mac, ip=seen.get("active_ip"), online=bool(seen.get("active")),
                     powered_on=bool(seen.get("active")), last_seen_at=seen.get("last_seen_at"),
                 ))

@@ -24,13 +24,13 @@ async def test_overview_preserves_role_visibility_and_loads_each_router_once(mon
     monkeypatch.setattr(gateway, "get_current_principal", AsyncMock(return_value=principal))
     snapshot = AsyncMock(return_value={"rooms": [
         {"classroom": {"id": 1, "router_id": 5, "name": "Lab", "subnet_cidr": "192.0.2.0/24"},
-         "devices": [{"id": 1, "mac_address": "PC-MAC", "inventory_name": "PC", "wan_allowed": False,
+         "devices": [{"id": 1, "mac_address": "PC-MAC", "inventory_name": "PC", "wan_allowed": False, "hostname": "Saved-PC",
                       "wan_protected": True, "veyon_bulk_protected": True, "wol_protected": True}]},
         {"classroom": {"id": 2, "router_id": 5, "name": "Service", "subnet_cidr": "192.0.3.0/24", "is_service": True},
          "devices": [{"id": 2, "mac_address": "CAM-MAC", "inventory_name": "Camera", "is_non_pc": True}]},
     ], "users": {"1": {"current_user_known": True, "current_user": "EXAMPLE\\student"}}})
     observed = AsyncMock(return_value={"devices": [
-        {"id": 11, "mac_address": "PC-MAC", "active": True, "active_ip": "192.0.2.10"},
+        {"id": 11, "mac_address": "PC-MAC", "active": True, "active_ip": "192.0.2.10", "hostname": "MikroTik-PC"},
         {"id": 12, "mac_address": "CAM-MAC", "active": True, "active_ip": "192.0.3.10"},
         {"id": 13, "mac_address": "NEW-MAC", "active": False, "active_ip": "192.0.2.11", "hostname": "Discovered"},
     ]})
@@ -49,6 +49,7 @@ async def test_overview_preserves_role_visibility_and_loads_each_router_once(mon
         assert response.status_code == 200
         assert {row["name"] for row in response.json()} == expected
         pc = response.json()[0]
+        assert pc["hostname"] == "MikroTik-PC"
         assert pc["current_user_known"]
         assert all(pc[field] for field in ("powered_on", "wan_blocked", "screen_blocked", "wan_protected",
                                           "veyon_bulk_protected", "wol_protected"))
