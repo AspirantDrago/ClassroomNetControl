@@ -454,12 +454,17 @@ export function App() {
         if (!canOrganizeClassrooms || savingClassroomOrder) return;
         setSavingClassroomOrder(true);
         setError(null);
+        const original = classrooms;
+        const byId = new Map(original.map(room => [room.id, room]));
+        const preview = ids.map(id => byId.get(id)!);
+        setClassrooms(preview);
         try {
             const ordered = await reorderClassrooms(ids, showInactiveClassrooms);
             const saved = new Set(ordered.map(room => room.id));
             setClassrooms(current => current.length === ordered.length && current.every(room => saved.has(room.id))
                 ? ordered : current);
         } catch (error) {
+            setClassrooms(current => current === preview ? original : current);
             setError(extractErrorDetail(error));
         } finally {
             setSavingClassroomOrder(false);

@@ -49,11 +49,7 @@
 }
 
 .classroom-tab--dragging {
-    opacity: 0.55;
     cursor: grabbing;
-}
-
-.classroom-tab--drop-target {
     outline: 2px solid #60a5fa;
     outline-offset: -2px;
 }
