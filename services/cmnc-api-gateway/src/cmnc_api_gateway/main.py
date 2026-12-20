@@ -1999,6 +1999,24 @@ async def admin_create_classroom(
         ) from exc
 
 
+@app.post("/api/admin/classrooms/reorder")
+async def admin_reorder_classrooms(
+    payload: dict[str, Any],
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> Any:
+    principal = await get_current_principal(request, authorization)
+    if not is_administrator(principal):
+        raise HTTPException(403, "Действие доступно только администраторам")
+    require_permission(principal, PERMISSION_CLASSROOMS_MANAGE)
+    try:
+        return await classroom_client.post_json("/internal/classrooms/reorder", json=payload)
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(exc.response.status_code, exc.response.json().get("detail", "Ошибка сохранения порядка")) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Сервис аудиторий недоступен") from exc
+
+
 @app.patch("/api/admin/classrooms/{classroom_id}")
 async def admin_update_classroom(
     classroom_id: int,

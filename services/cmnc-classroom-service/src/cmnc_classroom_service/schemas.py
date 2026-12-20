@@ -147,12 +147,17 @@ class ErrorResponse(BaseModel):
     detail: str
 
 
+class ClassroomOrder(BaseModel):
+    ids: list[int] = Field(min_length=2)
+    include_inactive: bool = False
+
+
 class ClassroomCreate(BaseModel):
     router_id: int = Field(ge=1)
     name: str = Field(min_length=1, max_length=255)
     subnet_cidr: str = Field(min_length=1, max_length=64)
     vlan_id: int | None = None
-    display_order: int = 0
+    display_order: int | None = None
     is_active: bool = True
     is_service: bool = False
 

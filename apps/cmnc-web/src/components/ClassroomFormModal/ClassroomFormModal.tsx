@@ -13,7 +13,6 @@ export type ClassroomFormState =
           name: string;
           subnetCidr: string;
           vlanId: string;
-          displayOrder: string;
           isService: boolean;
       }
     | {
@@ -23,7 +22,6 @@ export type ClassroomFormState =
           name: string;
           subnetCidr: string;
           vlanId: string;
-          displayOrder: string;
           isService: boolean;
       };
 
@@ -77,7 +75,7 @@ export function ClassroomFormModal(props: ClassroomFormModalProps) {
                         <div className="muted">
                             {form.mode === "create"
                                 ? "Аудитория появится в списке вкладок."
-                                : "Можно изменить название, подсеть, VLAN, MikroTik, порядок отображения, служебный статус и камеры."}
+                                : "Можно изменить название, подсеть, VLAN, MikroTik, служебный статус и камеры."}
                         </div>
                     </div>
 
@@ -170,21 +168,6 @@ export function ClassroomFormModal(props: ClassroomFormModalProps) {
                             />
                         </label>
 
-                        <label>
-                            Порядок
-                            <input
-                                type="number"
-                                min="0"
-                                value={form.displayOrder}
-                                onChange={(event) =>
-                                    onChange({
-                                        ...form,
-                                        displayOrder: event.target.value,
-                                    })
-                                }
-                                placeholder="10"
-                            />
-                        </label>
                     </div>
 
                     <label className="classroom-service-checkbox">

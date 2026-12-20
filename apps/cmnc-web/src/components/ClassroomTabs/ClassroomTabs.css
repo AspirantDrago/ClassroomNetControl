@@ -42,3 +42,18 @@
     background: #374151;
     color: #e5e7eb;
 }
+
+.classroom-tabs--reorderable [data-classroom-id] {
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.classroom-tab--dragging {
+    opacity: 0.55;
+    cursor: grabbing;
+}
+
+.classroom-tab--drop-target {
+    outline: 2px solid #60a5fa;
+    outline-offset: -2px;
+}

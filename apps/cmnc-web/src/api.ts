@@ -554,6 +554,13 @@ export type ClassroomUpdateRequest = {
     is_service?: boolean;
 };
 
+export function reorderClassrooms(ids: number[], includeInactive: boolean): Promise<Classroom[]> {
+    return request("/api/admin/classrooms/reorder", {
+        method: "POST",
+        body: JSON.stringify({ids, include_inactive: includeInactive}),
+    });
+}
+
 export function deleteClassroom(classroomId: number): Promise<{deleted: boolean}> {
     return request(`/api/admin/classrooms/${classroomId}`, {method: "DELETE", body: JSON.stringify({confirmed: true})});
 }

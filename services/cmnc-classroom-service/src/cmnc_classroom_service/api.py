@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +24,7 @@ from cmnc_classroom_service.schemas import (
     ClassroomCameraUpdate,
     ClassroomCreate,
     ClassroomLayoutResponse,
+    ClassroomOrder,
     ClassroomRead,
     ClassroomUpdate,
     DesiredBlocklistItem,
@@ -672,6 +673,30 @@ async def commit_or_409(
         raise HTTPException(status_code=409, detail=detail) from exc
 
 
+@router.post("/internal/classrooms/reorder", response_model=list[ClassroomRead])
+async def reorder_classrooms(
+    payload: ClassroomOrder,
+    session: AsyncSession = Depends(get_session),
+) -> list[ClassroomRead]:
+    # Lock rows in primary-key order before assigning positions in display order.
+    result = await session.scalars(select(Classroom).order_by(Classroom.id).with_for_update())
+    all_classrooms = sorted(result, key=lambda room: (room.display_order, room.id))
+    visible = {room.id: room for room in all_classrooms if payload.include_inactive or room.is_active}
+    if len(payload.ids) != len(visible) or set(payload.ids) != visible.keys():
+        raise HTTPException(409, "Список аудиторий изменился. Обновите страницу и повторите перетаскивание.")
+
+    reordered = [visible[room_id] for room_id in payload.ids]
+    replacements = iter(reordered)
+    for position, room in enumerate(all_classrooms, start=1):
+        # Keep hidden classrooms in their original slots.
+        target = next(replacements) if room.id in visible else room
+        target.display_order = position
+
+    response = [ClassroomRead.model_validate(room) for room in reordered]
+    await commit_or_409(session)
+    return response
+
+
 @router.post(
     "/internal/classrooms",
     response_model=ClassroomRead,
@@ -681,12 +706,17 @@ async def create_classroom(
     payload: ClassroomCreate,
     session: AsyncSession = Depends(get_session),
 ) -> ClassroomRead:
+    display_order = payload.display_order
+    if display_order is None:
+        await session.execute(select(Classroom.id).order_by(Classroom.id).with_for_update())
+        last_order = await session.scalar(select(func.max(Classroom.display_order)))
+        display_order = (last_order or 0) + 1
     classroom = Classroom(
         router_id=payload.router_id,
         name=payload.name,
         subnet_cidr=payload.subnet_cidr,
         vlan_id=payload.vlan_id,
-        display_order=payload.display_order,
+        display_order=display_order,
         is_active=payload.is_active,
         is_service=payload.is_service,
     )

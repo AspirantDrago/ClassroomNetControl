@@ -27,6 +27,7 @@ import {
     type DashboardDevice,
     type DynamicDevice,
     createClassroom,
+    reorderClassrooms,
     getAdminRouters,
     getClassroomDashboard,
     getClassrooms,
@@ -113,6 +114,8 @@ export function App() {
         routers: userCanOpenRouters,
     };
     const currentPage = !workstationPrincipal && canOpenPage[requestedPage] ? requestedPage : "dashboard";
+    const canOrganizeClassrooms = userCanManageClassrooms && !workstationPrincipal
+        && (principal?.role === "admin" || principal?.role === "superadmin");
 
     const [classrooms, setClassrooms] = useState<Classroom[]>([]);
     const [routers, setRouters] = useState<AdminRouter[]>([]);
@@ -145,6 +148,7 @@ export function App() {
     const [busyForm, setBusyForm] = useState(false);
     const [classroomForm, setClassroomForm] = useState<ClassroomFormState | null>(null);
     const [busyClassroomForm, setBusyClassroomForm] = useState(false);
+    const [savingClassroomOrder, setSavingClassroomOrder] = useState(false);
 
     const resetSession = useCallback(() => {
         setShowWorkstationLogin(false);
@@ -446,6 +450,22 @@ export function App() {
         );
     }
 
+    async function saveClassroomOrder(ids: number[]) {
+        if (!canOrganizeClassrooms || savingClassroomOrder) return;
+        setSavingClassroomOrder(true);
+        setError(null);
+        try {
+            const ordered = await reorderClassrooms(ids, showInactiveClassrooms);
+            const saved = new Set(ordered.map(room => room.id));
+            setClassrooms(current => current.length === ordered.length && current.every(room => saved.has(room.id))
+                ? ordered : current);
+        } catch (error) {
+            setError(extractErrorDetail(error));
+        } finally {
+            setSavingClassroomOrder(false);
+        }
+    }
+
     function openCreateClassroomForm() {
         if (!canManageClassrooms(principal)) {
             return;
@@ -461,7 +481,6 @@ export function App() {
             name: "",
             subnetCidr: "",
             vlanId: "",
-            displayOrder: "",
             isService: false,
         });
     }
@@ -481,7 +500,6 @@ export function App() {
             name: classroom.name,
             subnetCidr: classroom.subnet_cidr,
             vlanId: classroom.vlan_id?.toString() ?? "",
-            displayOrder: classroom.display_order.toString(),
             isService: classroom.is_service,
         });
     }
@@ -510,9 +528,6 @@ export function App() {
                 min: 1,
                 max: 4094,
             });
-            const displayOrder = parseOptionalInteger(classroomForm.displayOrder, "Порядок", {
-                min: 0,
-            }) ?? 0;
 
             if (routerId === null) {
                 throw new Error("MikroTik должен быть выбран");
@@ -524,7 +539,6 @@ export function App() {
                     router_id: routerId,
                     subnet_cidr: subnetCidr,
                     vlan_id: vlanId,
-                    display_order: displayOrder,
                     is_active: true,
                     is_service: classroomForm.isService,
                 });
@@ -539,7 +553,6 @@ export function App() {
                 router_id: routerId,
                 subnet_cidr: subnetCidr,
                 vlan_id: vlanId,
-                display_order: displayOrder,
                 is_service: classroomForm.isService,
             });
 
@@ -1051,9 +1064,8 @@ export function App() {
                         <ClassroomTabs
                             classrooms={classrooms}
                             selectedClassroomId={selectedClassroomId}
-                            onCreate={userCanManageClassrooms && !workstationPrincipal
-                                && (principal.role === "admin" || principal.role === "superadmin")
-                                ? openCreateClassroomForm : undefined}
+                            onCreate={canOrganizeClassrooms ? openCreateClassroomForm : undefined}
+                            onReorder={canOrganizeClassrooms && !savingClassroomOrder ? saveClassroomOrder : undefined}
                             onSelect={(id) => { const classroom = classrooms.find(item => item.id === id); if (classroom && !classroom.is_active) {openEditClassroomForm(classroom); return;} setWakeMessage(null); setSelectedClassroomId(id); }}
                         />
 
