@@ -53,7 +53,7 @@ import {
     DeviceFormModal,
     type DeviceFormState,
 } from "./components/DeviceFormModal/DeviceFormModal";
-import { DeviceGrid } from "./components/DeviceGrid/DeviceGrid";
+import { DeviceGrid, type DeviceDrop } from "./components/DeviceGrid/DeviceGrid";
 import { DynamicDevicesTable } from "./components/DynamicDevicesTable/DynamicDevicesTable";
 import { Topbar } from "./components/Topbar/Topbar";
 import { LoginPage, WorkstationLoginDialog } from "./pages/LoginPage/LoginPage";
@@ -146,6 +146,7 @@ export function App() {
     const [busyCleanupAllObservedDevices, setBusyCleanupAllObservedDevices] = useState(false);
     const [deviceForm, setDeviceForm] = useState<DeviceFormState | null>(null);
     const [busyForm, setBusyForm] = useState(false);
+    const [movingDevice, setMovingDevice] = useState(false);
     const [classroomForm, setClassroomForm] = useState<ClassroomFormState | null>(null);
     const [busyClassroomForm, setBusyClassroomForm] = useState(false);
     const [savingClassroomOrder, setSavingClassroomOrder] = useState(false);
@@ -979,6 +980,30 @@ export function App() {
         }
     }
 
+    async function moveDevice(device: DashboardDevice, target: DeviceDrop) {
+        if (!canOrganizeClassrooms || !canManageWorkstations(principal) || movingDevice
+            || device.classroom_id !== selectedClassroomId) return;
+
+        setError(null);
+        setMovingDevice(true);
+        try {
+            if (target === "unpin") {
+                await unpinDevice(device.id);
+            } else {
+                await updateDevice(device.id, {
+                    row_index: target === "unpositioned" ? null : target.row,
+                    column_index: target === "unpositioned" ? null : target.column,
+                });
+            }
+            const data = await getClassroomDashboard(device.classroom_id);
+            setDashboard(current => current?.classroom.id === device.classroom_id ? data : current);
+        } catch (error) {
+            setError(extractErrorDetail(error));
+        } finally {
+            setMovingDevice(false);
+        }
+    }
+
     const deviceGrid = useMemo(() => {
         return buildDeviceGrid(dashboard?.devices ?? []);
     }, [dashboard]);
@@ -1177,6 +1202,9 @@ export function App() {
                                 </div>
 
                                 <DeviceGrid
+                                    key={dashboard.classroom.id}
+                                    onMove={canOrganizeClassrooms && userCanManageWorkstations && !movingDevice
+                                        && dashboard.classroom.id === selectedClassroomId ? moveDevice : undefined}
                                     deviceGrid={deviceGrid}
                                     showThumbnails={showDeviceThumbnails}
                                     busyDeviceId={busyDeviceId}
@@ -1184,8 +1212,7 @@ export function App() {
                                     onAllow={handleAllow}
                                     onEdit={openEditDeviceForm}
                                     canControlWan={userCanControlWan}
-                                />
-
+                                >
                                 {userCanViewDynamicDevices && (
                                     <DynamicDevicesTable
                                         devices={dashboard.dynamic_devices}
@@ -1200,6 +1227,7 @@ export function App() {
                                         canManageWorkstations={userCanManageWorkstations}
                                     />
                                 )}
+                                </DeviceGrid>
                             </>
                         )}
                     </>

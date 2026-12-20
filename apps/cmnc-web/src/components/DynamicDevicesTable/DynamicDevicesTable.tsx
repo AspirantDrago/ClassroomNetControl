@@ -39,7 +39,7 @@ export function DynamicDevicesTable(props: DynamicDevicesTableProps) {
     });
 
     return (
-        <section className="dynamic-section">
+        <section className="dynamic-section" data-device-drop="unpin">
             <div className="dynamic-section-header">
                 <div>
                     <h3>Незакреплённые устройства</h3>
