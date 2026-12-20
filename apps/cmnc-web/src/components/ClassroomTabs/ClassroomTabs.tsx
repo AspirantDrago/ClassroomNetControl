@@ -8,6 +8,8 @@ type ClassroomTabsProps = {
     selectedClassroomId: number | null;
     onSelect: (classroomId: number) => void;
     onCreate?: () => void;
+    onOpenOverview?: () => void;
+    overviewOpen?: boolean;
     onReorder?: (ids: number[]) => void;
 };
 
@@ -25,7 +27,7 @@ function moveClassroom(classrooms: Classroom[], source: number, target: number) 
 }
 
 export function ClassroomTabs(props: ClassroomTabsProps) {
-    const { classrooms, selectedClassroomId, onSelect, onCreate, onReorder } = props;
+    const { classrooms, selectedClassroomId, onSelect, onCreate, onReorder, onOpenOverview, overviewOpen } = props;
     const listRef = useRef<HTMLElement>(null);
     const hold = useRef<{pointer: number; x: number; y: number; timer: number} | null>(null);
     const dragging = useRef<{source: number; pointer: number; slots: DragSlot[]} | null>(null);
@@ -109,7 +111,7 @@ export function ClassroomTabs(props: ClassroomTabsProps) {
         if (reordered !== classrooms) onReorder(reordered.map(room => room.id));
     }
 
-    if (classrooms.length <= 1 && !onCreate) return null;
+    if (classrooms.length <= 1 && !onCreate && !onOpenOverview) return null;
 
     return (
         <section ref={listRef} className={canReorder ? "classroom-tabs classroom-tabs--reorderable" : "classroom-tabs"}
@@ -119,10 +121,12 @@ export function ClassroomTabs(props: ClassroomTabsProps) {
             onPointerLeave={event => { if (!dragging.current) finishPointer(event, false); }}
             onLostPointerCapture={event => { if (event.target === event.currentTarget) finishPointer(event, false); }}
             onContextMenu={event => { if (hold.current || dragging.current) event.preventDefault(); }}>
-            {visibleClassrooms.length > 1 && visibleClassrooms.map((classroom) => {
+            {onOpenOverview && <button type="button" className={overviewOpen ? "tab active-tab" : "tab"}
+                aria-current={overviewOpen ? "page" : undefined} onClick={onOpenOverview}>Все устройства</button>}
+            {(visibleClassrooms.length > 1 || onOpenOverview) && visibleClassrooms.map((classroom) => {
                 const className = [
                     "tab",
-                    classroom.id === selectedClassroomId ? "active-tab" : "",
+                    !overviewOpen && classroom.id === selectedClassroomId ? "active-tab" : "",
                     classroom.is_service ? "service-tab" : "",
                     drag?.source === classroom.id ? "classroom-tab--dragging" : "",
                 ]

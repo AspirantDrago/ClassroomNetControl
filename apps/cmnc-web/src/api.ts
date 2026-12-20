@@ -317,6 +317,24 @@ export function getClassrooms(includeInactive = false): Promise<Classroom[]> {
     return request<Classroom[]>(`/api/classrooms${includeInactive ? "?include_inactive=true" : ""}`);
 }
 
+export type DeviceOverviewRow = {
+    id: number;
+    classroom_id: number;
+    classroom_name: string;
+    name: string;
+    mac_address: string;
+    ip: string | null;
+    online: boolean;
+    current_user_known: boolean;
+    current_user: string | null;
+    last_seen_at: string | null;
+    kind: "pc" | "non-pc" | "observed";
+};
+
+export function getDeviceOverview(signal?: AbortSignal): Promise<DeviceOverviewRow[]> {
+    return request("/api/devices/overview", {signal});
+}
+
 export function getClassroomDashboard(classroomId: number | null): Promise<ClassroomDashboard> {
     return request<ClassroomDashboard>(`/api/classrooms/${classroomId}/dashboard`);
 }

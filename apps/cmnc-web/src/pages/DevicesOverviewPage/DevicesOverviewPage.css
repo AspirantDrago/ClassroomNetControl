@@ -1,0 +1,35 @@
+.devices-overview-header, .devices-overview-filters {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.devices-overview-header h2 { margin: 0 0 4px; }
+.devices-overview-filters { justify-content: start; }
+
+.devices-overview-filters input, .devices-overview-filters select {
+    max-width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #111827;
+    color: #e5e7eb;
+    font: inherit;
+}
+
+.devices-overview-scroll { overflow-x: auto; border: 1px solid #334155; border-radius: 12px; }
+.devices-overview table { width: 100%; border-collapse: collapse; background: #111827; }
+.devices-overview th, .devices-overview td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #252f3e;
+    text-align: left;
+    white-space: nowrap;
+}
+.devices-overview th { color: #9ca3af; }
+.devices-overview tr:last-child td { border-bottom: 0; }
+.devices-overview-link { color: #93c5fd; font: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.devices-overview-link:hover { text-decoration: underline; }
+.devices-overview-online { color: #4ade80; }

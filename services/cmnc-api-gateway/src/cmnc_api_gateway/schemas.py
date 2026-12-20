@@ -38,6 +38,20 @@ class DashboardDevice(BaseModel):
     screen_mode: Literal['screen-lock', 'demo-fullscreen', 'demo-window'] | None = None
 
 
+class DeviceOverviewRow(BaseModel):
+    id: int
+    classroom_id: int
+    classroom_name: str
+    name: str
+    mac_address: str
+    ip: str | None = None
+    online: bool
+    current_user_known: bool = False
+    current_user: str | None = None
+    last_seen_at: datetime | None = None
+    kind: Literal["pc", "non-pc", "observed"]
+
+
 class DynamicDevice(BaseModel):
     id: int
     router_id: int

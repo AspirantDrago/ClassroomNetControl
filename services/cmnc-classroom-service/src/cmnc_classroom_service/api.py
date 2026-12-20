@@ -74,6 +74,23 @@ async def get_classrooms(
     return [ClassroomRead.model_validate(classroom) for classroom in classrooms]
 
 
+@router.get("/internal/device-overview")
+async def device_overview(session: AsyncSession = Depends(get_session)):
+    rows = await session.execute(
+        select(Classroom, Device).outerjoin(Device, (Device.classroom_id == Classroom.id) & Device.is_pinned.is_(True))
+        .where(Classroom.is_active.is_(True))
+        .order_by(Classroom.display_order, Classroom.id, Device.inventory_name, Device.id)
+    )
+    rooms = {}
+    device_ids = []
+    for room, device in rows:
+        entry = rooms.setdefault(room.id, {"classroom": ClassroomRead.model_validate(room), "devices": []})
+        if device is not None:
+            entry["devices"].append(DeviceRead.model_validate(device))
+            device_ids.append(device.id)
+    return {"rooms": list(rooms.values()), "users": await current_users(session, device_ids)}
+
+
 @router.get("/internal/classrooms/{classroom_id}", response_model=ClassroomRead)
 async def get_classroom(
     classroom_id: int,

@@ -2,6 +2,7 @@ from starlette.background import BackgroundTask
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 
+import asyncio
 import logging
 import re
 import os
@@ -34,6 +35,7 @@ from cmnc_api_gateway.clients import ServiceClient
 from cmnc_api_gateway.schemas import (
     ClassroomDashboardResponse,
     DashboardDevice,
+    DeviceOverviewRow,
     DynamicDevice,
     HealthResponse,
     LoginRequest,
@@ -807,6 +809,62 @@ async def get_classrooms(
         for classroom in visible_classrooms
         if classroom["id"] in principal.classroom_ids
     ]
+
+
+@app.get("/api/devices/overview", response_model=list[DeviceOverviewRow])
+async def get_device_overview(request: Request, authorization: str | None = Header(default=None)):
+    principal = await get_current_principal(request, authorization)
+    if (principal.principal_type != "user" or principal.role not in {ROLE_ADMIN, ROLE_SUPERADMIN, ROLE_MODERATOR}
+            or not can_access_all_classrooms(principal)):
+        raise HTTPException(403, "Сводный список устройств недоступен")
+
+    try:
+        snapshot = await classroom_client.get_json("/internal/device-overview")
+        rooms = [
+            entry for entry in snapshot["rooms"]
+            if not entry["classroom"].get("is_service") or can_access_service_classrooms(principal)
+        ]
+        router_ids = sorted({get_classroom_router_id(entry["classroom"]) for entry in rooms})
+        observations = await asyncio.gather(*(
+            inventory_client.get_json(f"/internal/routers/{router_id}/observed-devices")
+            for router_id in router_ids
+        ))
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Не удалось загрузить сводный список устройств") from exc
+
+    observed_by_router = {
+        router_id: {device["mac_address"].upper(): device for device in result["devices"]}
+        for router_id, result in zip(router_ids, observations, strict=True)
+    }
+    pinned_macs = {device["mac_address"].upper() for entry in snapshot["rooms"] for device in entry["devices"]}
+    rows = []
+    for entry in rooms:
+        room = entry["classroom"]
+        scope = {"classroom_id": room["id"], "classroom_name": room["name"]}
+        observed = observed_by_router[get_classroom_router_id(room)]
+        for device in entry["devices"]:
+            mac = device["mac_address"]
+            seen = observed.get(mac.upper(), {})
+            online = bool(seen.get("active"))
+            user = snapshot["users"].get(str(device["id"]), {})
+            known = online and not device.get("is_non_pc") and user.get("current_user_known") is True
+            rows.append(DeviceOverviewRow(
+                **scope, id=device["id"], kind="non-pc" if device.get("is_non_pc") else "pc",
+                name=device.get("inventory_name") or seen.get("hostname") or device.get("hostname") or mac,
+                mac_address=mac, ip=device.get("static_ip") or seen.get("active_ip"),
+                online=online, last_seen_at=seen.get("last_seen_at"),
+                current_user_known=known, current_user=user.get("current_user") if known else None,
+            ))
+        if can_view_dynamic_devices(principal):
+            for mac, seen in observed.items():
+                if mac in pinned_macs or not ip_in_subnet(seen.get("active_ip"), room["subnet_cidr"]):
+                    continue
+                rows.append(DeviceOverviewRow(
+                    **scope, id=seen["id"], kind="observed", name=seen.get("hostname") or mac,
+                    mac_address=mac, ip=seen.get("active_ip"), online=bool(seen.get("active")),
+                    last_seen_at=seen.get("last_seen_at"),
+                ))
+    return rows
 
 
 @app.get(

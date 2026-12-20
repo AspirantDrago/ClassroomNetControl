@@ -25,6 +25,7 @@ import {
     type ClassroomDashboard,
     type CurrentPrincipal,
     type DashboardDevice,
+    type DeviceOverviewRow,
     type DynamicDevice,
     createClassroom,
     reorderClassrooms,
@@ -44,6 +45,7 @@ import {
 } from "./api";
 import "./App.css";
 import { ClassroomVeyonActions } from "./components/Veyon/ClassroomVeyonActions";
+import { DevicesOverviewPage } from "./pages/DevicesOverviewPage/DevicesOverviewPage";
 import { ClassroomTabs } from "./components/ClassroomTabs/ClassroomTabs";
 import { ClassroomCameraPanel } from "./components/ClassroomCameraPanel/ClassroomCameraPanel";
 import {
@@ -102,6 +104,11 @@ export function App() {
     const [showWorkstationLogin, setShowWorkstationLogin] = useState(false);
     const [authError, setAuthError] = useState<string | null>(null);
     const [requestedPage, setCurrentPage] = useState<AppPage>("dashboard");
+    const [overviewRequested, setOverviewRequested] = useState(false);
+    const canOpenOverview = !workstationPrincipal && principal?.principal_type === "user"
+        && (principal.role === "admin" || principal.role === "superadmin" || principal.role === "moderator")
+        && principal.permissions.includes("classrooms:read:all");
+    const overviewOpen = canOpenOverview && overviewRequested;
     const userCanOpenAccessAdmin = canOpenAccessAdmin(principal);
     const userCanOpenMaintenance = canOpenMaintenance(principal);
     const userCanManageClassrooms = canManageClassrooms(principal);
@@ -169,6 +176,7 @@ export function App() {
         setDeviceForm(null);
         setClassroomForm(null);
         setCurrentPage("dashboard");
+        setOverviewRequested(false);
     }, []);
 
     useEffect(() => onAuthenticationRequired(resetSession), [resetSession]);
@@ -292,7 +300,7 @@ export function App() {
         if (
             principal === null ||
             selectedClassroomId === null ||
-            currentPage !== "dashboard"
+            (currentPage !== "dashboard" || overviewOpen)
         ) {
             return;
         }
@@ -342,7 +350,7 @@ export function App() {
             cancelled = true;
             window.clearInterval(timerId);
         };
-    }, [principal, selectedClassroomId, currentPage]);
+    }, [principal, selectedClassroomId, currentPage, overviewOpen]);
 
     async function reload() {
         if (principal === null || selectedClassroomId === null) {
@@ -887,6 +895,16 @@ export function App() {
         });
     }
 
+    async function openDeviceFromOverview(row: DeviceOverviewRow) {
+        const data = await getClassroomDashboard(row.classroom_id);
+        const device = row.kind === "observed" ? undefined : data.devices.find(item => item.id === row.id);
+        if (row.kind !== "observed" && !device) throw new Error("Устройство больше не найдено в аудитории.");
+        setSelectedClassroomId(row.classroom_id);
+        setDashboard(data);
+        setOverviewRequested(false);
+        if (device) openEditDeviceForm(device);
+    }
+
     function openEditDeviceForm(device: DashboardDevice) {
         setError(null);
         setWakeMessage(null);
@@ -1045,7 +1063,7 @@ export function App() {
     }
 
     return (
-        <div className="page" style={currentPage === "dashboard" && deviceGrid.columnCount > 0
+        <div className="page" style={currentPage === "dashboard" && !overviewOpen && deviceGrid.columnCount > 0
             ? { "--device-grid-columns": deviceGrid.columnCount } as CSSProperties
             : undefined}>
             <Topbar
@@ -1053,7 +1071,7 @@ export function App() {
                 currentPage={currentPage}
                 buildInfo={buildInfo && !userCanOpenSettings ? { ...buildInfo, built_at: null } : buildInfo}
                 onReload={reload}
-                reloadDisabled={selectedClassroomId === null}
+                reloadDisabled={selectedClassroomId === null || overviewOpen}
                 canOpenAccessAdmin={userCanOpenAccessAdmin}
                 canOpenSettings={userCanOpenSettings}
                 onOpenSettings={() => setCurrentPage("settings")}
@@ -1097,11 +1115,14 @@ export function App() {
                         <ClassroomTabs
                             classrooms={classrooms}
                             selectedClassroomId={selectedClassroomId}
+                            overviewOpen={overviewOpen}
+                            onOpenOverview={canOpenOverview ? () => setOverviewRequested(true) : undefined}
                             onCreate={canOrganizeClassrooms ? openCreateClassroomForm : undefined}
                             onReorder={canOrganizeClassrooms && !savingClassroomOrder ? saveClassroomOrder : undefined}
-                            onSelect={(id) => { const classroom = classrooms.find(item => item.id === id); if (classroom && !classroom.is_active) {openEditClassroomForm(classroom); return;} setWakeMessage(null); setSelectedClassroomId(id); }}
+                            onSelect={(id) => { const classroom = classrooms.find(item => item.id === id); if (classroom && !classroom.is_active) {openEditClassroomForm(classroom); return;} setWakeMessage(null); setOverviewRequested(false); setSelectedClassroomId(id); }}
                         />
 
+                        {overviewOpen ? <DevicesOverviewPage canViewObserved={userCanViewDynamicDevices} onOpenDevice={openDeviceFromOverview} /> : <>
                         {error && <pre className="error-box">{error}</pre>}
                         {wakeMessage && <div className="muted" role="status">{wakeMessage}</div>}
 
@@ -1233,6 +1254,7 @@ export function App() {
                                 </DeviceGrid>
                             </>
                         )}
+                        </>}
                     </>
                 )}
             </main>
