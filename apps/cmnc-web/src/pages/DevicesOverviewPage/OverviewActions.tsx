@@ -23,7 +23,7 @@ export function OverviewActions({selection, canManageCommands, canDemonstrate}: 
     const first = selection[0];
     const classroomId = first && selection.every(row => row.classroom_id === first.classroom_id) ? first.classroom_id : null;
     const disabled = busy || ids.length === 0;
-    const selectionLabel = "Выбрано ПК: " + ids.length;
+    const selectionLabel = "Выбрано: " + ids.length;
 
     async function send(action: OverviewPowerAction, targets = ids) {
         if (busy || !targets.length) return;
@@ -103,19 +103,19 @@ export function OverviewActions({selection, canManageCommands, canDemonstrate}: 
                         setOutput({classroomId, ids});
                     }
                 }}>Команда с выводом</button>
-                {classroomId === null && ids.length > 0 && <span className="muted">Для команды с выводом выберите ПК одной аудитории.</span>}
+                {classroomId === null && ids.length > 0 && <span className="muted">Для команды с выводом выберите устройства одной аудитории.</span>}
             </>}
         </ClassroomActionGroup>}
         {canDemonstrate && <ClassroomActionGroup group="demonstration" classroomName={selectionLabel} disabled={disabled}>
             {() => classroomId === null
-                ? <span className="muted">Для демонстрации выберите ПК одной аудитории.</span>
+                ? <span className="muted">Для демонстрации выберите устройства одной аудитории.</span>
                 : <DemonstrationControls scope="classrooms" targetId={classroomId} classroomId={classroomId}
                     disabled={disabled} deviceIds={ids} />}
         </ClassroomActionGroup>}
         {dialog && <ActionDialog key={dialog.action} action={dialog.action}
-            description={"Выбрано ПК: " + dialog.ids.length} busy={busy} error={null}
+            description={"Выбрано: " + dialog.ids.length} busy={busy} error={null}
             onClose={() => setDialog(null)} onSubmit={submit} />}
         {output && <CommandOutputDialog scope="classrooms" targetId={output.classroomId} deviceIds={output.ids}
-            title="Выбранные ПК" onClose={() => setOutput(null)} />}
+            title="Выбранные устройства" onClose={() => setOutput(null)} />}
     </div>;
 }

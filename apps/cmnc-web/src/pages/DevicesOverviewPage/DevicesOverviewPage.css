@@ -75,16 +75,14 @@
 }
 .devices-overview-toggle--include { background: #166534; border-color: #22c55e; }
 .devices-overview-toggle--exclude { background: #991b1b; border-color: #ef4444; text-decoration: line-through; }
-.devices-overview-count { margin: 14px 0 8px; }
+.devices-overview-count {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 14px 0 8px;
+}
+.devices-overview-selected-count { color: #4ade80; }
 .devices-overview-sort { color: inherit; font: inherit; padding: 0; background: none; border: 0; cursor: pointer; }
 .devices-overview-sort:hover { color: #bfdbfe; }
 
-.devices-overview-selection {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px 16px;
-    margin-bottom: 12px;
-}
-.devices-overview-selection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .devices-overview-checkbox { width: 1%; }

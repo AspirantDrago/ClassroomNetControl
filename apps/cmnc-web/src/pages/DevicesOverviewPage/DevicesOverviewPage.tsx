@@ -91,13 +91,16 @@ export function DevicesOverviewPage({canViewObserved, canManageCommands, canDemo
             const next = new Set(current ?? rooms.keys());
             if (next.has(id)) next.delete(id);
             else next.add(id);
-            return next;
+            return [...rooms.keys()].every(roomId => next.has(roomId)) ? null : next;
         });
     }
 
     const foundPcIds = visible.filter(row => row.kind === "pc").map(row => row.id);
     const selection = rows.filter(row => row.kind === "pc" && selectedDevices.has(row.id));
-    const selectedOutsideFilters = selection.length - foundPcIds.filter(id => selectedDevices.has(id)).length;
+    const foundSelected = foundPcIds.filter(id => selectedDevices.has(id)).length;
+    const selectedOutsideFilters = selection.length - foundSelected;
+    const allFoundSelected = foundPcIds.length > 0 && foundSelected === foundPcIds.length;
+    const clearFromHeader = allFoundSelected || (foundPcIds.length === 0 && selection.length > 0);
 
     async function open(row: DeviceOverviewRow) {
         setOpening(true);
@@ -169,25 +172,27 @@ export function DevicesOverviewPage({canViewObserved, canManageCommands, canDemo
                 })}
             </div>)}
         </div>
-        {!loading && <p className="muted devices-overview-count" role="status">Найдено устройств: {visible.length}</p>}
-        <div className="devices-overview-selection">
-            <div className="devices-overview-selection-actions">
-                <button type="button" className="secondary-button" disabled={foundPcIds.length === 0 || loading}
-                    onClick={() => setSelectedDevices(new Set(foundPcIds))}>Выбрать все найденные</button>
-                <button type="button" className="secondary-button" disabled={selection.length === 0}
-                    onClick={() => setSelectedDevices(new Set())}>Снять выбор</button>
-                <span className="muted">Выбрано ПК: {selection.length}
-                    {selectedOutsideFilters > 0 && " (вне фильтра: " + selectedOutsideFilters + ")"}
-                </span>
-            </div>
-        </div>
+        {!loading && <div className="devices-overview-count" role="status">
+            <span className="muted">Найдено устройств: {visible.length}</span>
+            {selection.length > 0 && <span className="devices-overview-selected-count"
+                title={selectedOutsideFilters > 0 ? "Вне фильтра: " + selectedOutsideFilters : undefined}>
+                Выбрано: {selection.length}
+            </span>}
+        </div>}
         {error && <p className="error-box" role="alert">{error}</p>}
         {loading && <p className="muted" role="status">Загрузка устройств…</p>}
         {!loading && visible.length === 0 && !error && <p className="muted">Устройства не найдены.</p>}
-        {visible.length > 0 && <div className="devices-overview-scroll">
+        {(visible.length > 0 || selection.length > 0) && <div className="devices-overview-scroll">
             <table>
                 <thead><tr>
-                    <th scope="col" aria-label="Выбор ПК" />
+                    <th scope="col" className="devices-overview-checkbox">
+                        <input type="checkbox" aria-label={clearFromHeader ? "Снять выбор" : "Выбрать все найденные"}
+                            checked={clearFromHeader} disabled={loading || (foundPcIds.length === 0 && !selection.length)}
+                            ref={input => {
+                                if (input) input.indeterminate = !clearFromHeader && selection.length > 0;
+                            }}
+                            onChange={() => setSelectedDevices(new Set(clearFromHeader ? [] : foundPcIds))} />
+                    </th>
                     {columns.map(({key, title}) => {
                         const active = sort?.key === key;
                         return <th key={key} scope="col" aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}>
