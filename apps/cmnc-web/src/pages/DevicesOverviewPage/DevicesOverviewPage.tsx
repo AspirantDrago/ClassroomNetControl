@@ -172,8 +172,10 @@ export function DevicesOverviewPage({canViewObserved, canManageCommands, canDemo
                 })}
             </div>)}
         </div>
-        {!loading && <div className="devices-overview-count" role="status">
-            <span className="muted">Найдено устройств: {visible.length}</span>
+        {!loading && (!error || visible.length > 0 || selection.length > 0) && <div className="devices-overview-count" role="status">
+            {visible.length > 0
+                ? <span className="muted">Найдено устройств: {visible.length}</span>
+                : !error && <span className="muted">Устройства не найдены.</span>}
             {selection.length > 0 && <span className="devices-overview-selected-count"
                 title={selectedOutsideFilters > 0 ? "Вне фильтра: " + selectedOutsideFilters : undefined}>
                 Выбрано: {selection.length}
@@ -181,7 +183,6 @@ export function DevicesOverviewPage({canViewObserved, canManageCommands, canDemo
         </div>}
         {error && <p className="error-box" role="alert">{error}</p>}
         {loading && <p className="muted" role="status">Загрузка устройств…</p>}
-        {!loading && visible.length === 0 && !error && <p className="muted">Устройства не найдены.</p>}
         {(visible.length > 0 || selection.length > 0) && <div className="devices-overview-scroll">
             <table>
                 <thead><tr>
