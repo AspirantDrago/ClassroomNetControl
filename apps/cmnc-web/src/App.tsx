@@ -1148,7 +1148,7 @@ export function App() {
                                         />
                                     ))}
 
-                                <div className="classroom-action-tiles" key={dashboard.classroom.id}>
+                                <div className="classroom-action-tiles" key={"classroom-actions-" + dashboard.classroom.id}>
                                     {(canBlockClassroomWan || canAllowClassroomWan) && (
                                         <ClassroomInternetActions
                                             classroomName={dashboard.classroom.name}
@@ -1202,7 +1202,7 @@ export function App() {
                                 </div>
 
                                 <DeviceGrid
-                                    key={dashboard.classroom.id}
+                                    key={"classroom-devices-" + dashboard.classroom.id}
                                     onMove={canOrganizeClassrooms && userCanManageWorkstations && !movingDevice
                                         && dashboard.classroom.id === selectedClassroomId ? moveDevice : undefined}
                                     deviceGrid={deviceGrid}
