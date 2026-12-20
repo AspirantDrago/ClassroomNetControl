@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { extractErrorDetail, getDeviceOverview, type DeviceOverviewRow } from "../../api";
+import { extractErrorDetail, getDeviceOverview, runOverviewPower, type DeviceOverviewRow, type OverviewPowerAction } from "../../api";
+import { bulkNotification, useNotify } from "../../components/Notifications/notificationContext";
 import { formatUsername } from "../../utils/usernames";
 import "./DevicesOverviewPage.css";
 
@@ -47,7 +48,10 @@ function compareRows(left: DeviceOverviewRow, right: DeviceOverviewRow, key: Sor
 }
 
 export function DevicesOverviewPage({canViewObserved, onOpenDevice}: Props) {
+    const notify = useNotify();
     const [rows, setRows] = useState<DeviceOverviewRow[]>([]);
+    const [selectedDevices, setSelectedDevices] = useState<Set<number>>(new Set());
+    const [powerAction, setPowerAction] = useState<OverviewPowerAction | null>(null);
     const [query, setQuery] = useState("");
     const [selectedRooms, setSelectedRooms] = useState<Set<number> | null>(null);
     const [filters, setFilters] = useState<Partial<Record<FilterKey, FilterState>>>({});
@@ -91,6 +95,25 @@ export function DevicesOverviewPage({canViewObserved, onOpenDevice}: Props) {
             else next.add(id);
             return next;
         });
+    }
+
+    const foundPcIds = visible.filter(row => row.kind === "pc").map(row => row.id);
+    const selectedPcIds = rows.filter(row => row.kind === "pc" && selectedDevices.has(row.id)).map(row => row.id);
+    const selectedOutsideFilters = selectedPcIds.length - foundPcIds.filter(id => selectedDevices.has(id)).length;
+
+    async function runPower(action: OverviewPowerAction) {
+        if (powerAction || selectedPcIds.length === 0) return;
+        const label = action === "wake" ? "Разбудить выбранные" : "Выключить выбранные";
+        setPowerAction(action);
+        try {
+            const response = await runOverviewPower(action, selectedPcIds);
+            const notification = bulkNotification("Все устройства", label, response);
+            notify(notification.content, notification.kind);
+        } catch (error) {
+            notify({context: "Все устройства", action: label, items: [extractErrorDetail(error)]}, "error");
+        } finally {
+            setPowerAction(null);
+        }
     }
 
     async function open(row: DeviceOverviewRow) {
@@ -163,12 +186,30 @@ export function DevicesOverviewPage({canViewObserved, onOpenDevice}: Props) {
             </div>)}
         </div>
         {!loading && <p className="muted devices-overview-count" role="status">Найдено устройств: {visible.length}</p>}
+        <div className="devices-overview-selection">
+            <div className="devices-overview-selection-actions">
+                <button type="button" className="secondary-button" disabled={foundPcIds.length === 0 || loading}
+                    onClick={() => setSelectedDevices(new Set(foundPcIds))}>Выбрать все найденные</button>
+                <button type="button" className="secondary-button" disabled={selectedPcIds.length === 0}
+                    onClick={() => setSelectedDevices(new Set())}>Снять выбор</button>
+                <span className="muted">Выбрано ПК: {selectedPcIds.length}
+                    {selectedOutsideFilters > 0 && " (вне фильтра: " + selectedOutsideFilters + ")"}
+                </span>
+            </div>
+            <div className="devices-overview-selection-actions">
+                <button type="button" className="success-button" disabled={powerAction !== null || !selectedPcIds.length}
+                    onClick={() => void runPower("wake")}>Разбудить выбранные</button>
+                <button type="button" className="danger-button" disabled={powerAction !== null || !selectedPcIds.length}
+                    onClick={() => void runPower("power-down")}>Выключить выбранные</button>
+            </div>
+        </div>
         {error && <p className="error-box" role="alert">{error}</p>}
         {loading && <p className="muted" role="status">Загрузка устройств…</p>}
         {!loading && visible.length === 0 && !error && <p className="muted">Устройства не найдены.</p>}
         {visible.length > 0 && <div className="devices-overview-scroll">
             <table>
                 <thead><tr>
+                    <th scope="col" aria-label="Выбор ПК" />
                     {columns.map(({key, title}) => {
                         const active = sort?.key === key;
                         return <th key={key} scope="col" aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}>
@@ -179,6 +220,18 @@ export function DevicesOverviewPage({canViewObserved, onOpenDevice}: Props) {
                     })}
                 </tr></thead>
                 <tbody>{visible.map(row => <tr key={row.classroom_id + ":" + row.kind + ":" + row.id}>
+                    <td className="devices-overview-checkbox">
+                        {row.kind === "pc" && <input type="checkbox" aria-label={"Выбрать " + row.classroom_name + ": " + row.name}
+                            checked={selectedDevices.has(row.id)} onChange={event => {
+                                const checked = event.currentTarget.checked;
+                                setSelectedDevices(current => {
+                                    const next = new Set(current);
+                                    if (checked) next.add(row.id);
+                                    else next.delete(row.id);
+                                    return next;
+                                });
+                            }} />}
+                    </td>
                     <td>{row.classroom_name}</td>
                     <td><button type="button" className="devices-overview-link" disabled={opening}
                         onClick={() => void open(row)}>{row.name}</button>

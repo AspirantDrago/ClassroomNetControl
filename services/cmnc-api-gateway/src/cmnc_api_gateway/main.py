@@ -811,12 +811,68 @@ async def get_classrooms(
     ]
 
 
-@app.get("/api/devices/overview", response_model=list[DeviceOverviewRow])
-async def get_device_overview(request: Request, authorization: str | None = Header(default=None)):
-    principal = await get_current_principal(request, authorization)
+def require_device_overview_access(principal: PrincipalResponse):
     if (principal.principal_type != "user" or principal.role not in {ROLE_ADMIN, ROLE_SUPERADMIN, ROLE_MODERATOR}
             or not can_access_all_classrooms(principal)):
         raise HTTPException(403, "Сводный список устройств недоступен")
+
+
+class OverviewPowerRequest(BaseModel):
+    action: Literal["wake", "power-down"]
+    device_ids: set[int] = Field(min_length=1)
+
+
+@app.post("/api/devices/overview/power")
+async def run_overview_power(
+    payload: OverviewPowerRequest, request: Request, authorization: str | None = Header(default=None),
+):
+    from cmnc_api_gateway.veyon_routes import dispatch_classroom_action
+
+    principal = await get_current_principal(request, authorization)
+    require_device_overview_access(principal)
+    try:
+        snapshot = await classroom_client.get_json("/internal/device-overview")
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Не удалось загрузить список устройств") from exc
+
+    semaphore = asyncio.Semaphore(settings.veyon_bulk_concurrency)
+    skipped = len(payload.device_ids)
+    layouts = []
+    for entry in snapshot["rooms"]:
+        room = entry["classroom"]
+        if room.get("is_service") and not can_access_service_classrooms(principal):
+            continue
+        protection = "wol_protected" if payload.action == "wake" else "veyon_bulk_protected"
+        targets = [device for device in entry["devices"] if device["id"] in payload.device_ids
+                   and not device.get("is_non_pc") and not device.get(protection)]
+        if targets:
+            layouts.append({"classroom": room, "devices": targets})
+            skipped -= len(targets)
+
+    async def dispatch(layout):
+        if payload.action == "power-down":
+            return await dispatch_classroom_action(layout, "power-down", semaphore=semaphore)
+        room, targets = layout["classroom"], layout["devices"]
+        try:
+            async with semaphore:
+                router = await get_router_connection_from_inventory(get_classroom_router_id(room))
+                result = await send_wol_packets(router, get_router_rest_base_url(router), room["subnet_cidr"], targets)
+            return {"accepted_count": result["sent_count"], "failed_count": result["failed_count"],
+                    "timeout_count": sum(bool(item.get("timed_out")) for item in result["results"])}
+        except (httpx.HTTPError, HTTPException) as exc:
+            timed_out = isinstance(exc, httpx.TimeoutException) or (isinstance(exc, HTTPException) and exc.status_code == 504)
+            return {"accepted_count": 0, "failed_count": len(targets), "timeout_count": len(targets) if timed_out else 0}
+
+    results = await asyncio.gather(*(dispatch(layout) for layout in layouts))
+    return {**{key: sum(result.get(key, 0) for result in results)
+               for key in ("accepted_count", "failed_count", "timeout_count")},
+            "skipped_count": skipped, "results": []}
+
+
+@app.get("/api/devices/overview", response_model=list[DeviceOverviewRow])
+async def get_device_overview(request: Request, authorization: str | None = Header(default=None)):
+    principal = await get_current_principal(request, authorization)
+    require_device_overview_access(principal)
 
     try:
         snapshot = await classroom_client.get_json("/internal/device-overview")

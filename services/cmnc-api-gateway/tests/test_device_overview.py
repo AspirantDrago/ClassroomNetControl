@@ -53,3 +53,38 @@ async def test_overview_preserves_role_visibility_and_loads_each_router_once(mon
         locks.assert_awaited_once_with([1] if role == "moderator" else [1, 2])
         snapshot.assert_awaited_once_with("/internal/device-overview")
         observed.assert_awaited_once_with("/internal/routers/5/observed-devices")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["wake", "power-down"])
+async def test_overview_power_checks_device_protection_and_room_visibility(monkeypatch, action):
+    principal = PrincipalResponse(principal_type="user", id=1, role="moderator", display_name="Test",
+                                  classroom_ids=[], permissions=[PERMISSION_CLASSROOMS_READ_ALL])
+    monkeypatch.setattr(gateway, "get_current_principal", AsyncMock(return_value=principal))
+    entries = [
+        {"classroom": {"id": 1, "router_id": 1, "subnet_cidr": "192.0.2.0/24"},
+         "devices": [{"id": 1}, {"id": 2, "wol_protected": True, "veyon_bulk_protected": True}]},
+        {"classroom": {"id": 2, "router_id": 1, "subnet_cidr": "192.0.3.0/24"},
+         "devices": [{"id": 3}, {"id": 4, "is_non_pc": True}]},
+        {"classroom": {"id": 3, "router_id": 1, "is_service": True}, "devices": [{"id": 5}]},
+    ]
+    monkeypatch.setattr(gateway.classroom_client, "get_json", AsyncMock(return_value={"rooms": entries}))
+    wake = AsyncMock(return_value={"sent_count": 1, "failed_count": 0, "results": []})
+    shutdown = AsyncMock(return_value={"accepted_count": 1, "failed_count": 0})
+    monkeypatch.setattr(gateway, "get_router_connection_from_inventory", AsyncMock(return_value={}))
+    monkeypatch.setattr(gateway, "get_router_rest_base_url", lambda _: "http://router")
+    monkeypatch.setattr(gateway, "send_wol_packets", wake)
+    monkeypatch.setattr(veyon_routes, "dispatch_classroom_action", shutdown)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=gateway.app), base_url="http://test") as client:
+        response = await client.post("/api/devices/overview/power", json={"action": action, "device_ids": [1, 1, 2, 3, 4, 5, 99]})
+        assert response.status_code == 200
+        assert response.json()["accepted_count"] == 2
+        assert response.json()["skipped_count"] == 4
+        if action == "wake":
+            assert [call.args[-1] for call in wake.await_args_list] == [[{"id": 1}], [{"id": 3}]]
+            shutdown.assert_not_awaited()
+        else:
+            assert [call.args[0]["devices"] for call in shutdown.await_args_list] == [[{"id": 1}], [{"id": 3}]]
+            assert shutdown.await_args_list[0].kwargs["semaphore"] is shutdown.await_args_list[1].kwargs["semaphore"]
+            wake.assert_not_awaited()

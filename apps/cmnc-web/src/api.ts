@@ -341,6 +341,12 @@ export function getDeviceOverview(signal?: AbortSignal): Promise<DeviceOverviewR
     return request("/api/devices/overview", {signal});
 }
 
+export type OverviewPowerAction = "wake" | "power-down";
+
+export function runOverviewPower(action: OverviewPowerAction, deviceIds: number[]): Promise<VeyonBulkActionResult> {
+    return request("/api/devices/overview/power", {method: "POST", body: JSON.stringify({action, device_ids: deviceIds})});
+}
+
 export function getClassroomDashboard(classroomId: number | null): Promise<ClassroomDashboard> {
     return request<ClassroomDashboard>(`/api/classrooms/${classroomId}/dashboard`);
 }

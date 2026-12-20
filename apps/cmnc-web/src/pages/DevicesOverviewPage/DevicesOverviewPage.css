@@ -78,3 +78,13 @@
 .devices-overview-count { margin: 14px 0 8px; }
 .devices-overview-sort { color: inherit; font: inherit; padding: 0; background: none; border: 0; cursor: pointer; }
 .devices-overview-sort:hover { color: #bfdbfe; }
+
+.devices-overview-selection {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-bottom: 12px;
+}
+.devices-overview-selection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.devices-overview-checkbox { width: 1%; }

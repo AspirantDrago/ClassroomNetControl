@@ -120,6 +120,7 @@ async def send_wol_packets(
 
             async def send_one(mac: str, device: dict[str, Any]) -> dict[str, Any]:
                 error = None
+                timed_out = False
                 if (not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", mac)
                         or mac == "00:00:00:00:00:00" or int(mac[:2], 16) & 1):
                     error = "Некорректный MAC-адрес устройства для WoL"
@@ -146,10 +147,12 @@ async def send_wol_packets(
                                         response.status_code, response.headers.get("content-type", ""), diagnostic, reply,
                                     )
                     except (TimeoutError, httpx.TimeoutException):
+                        timed_out = True
                         error = "Превышено время ожидания отправки WoL"
                     except httpx.RequestError:
                         error = "MikroTik недоступен для отправки WoL"
-                return {"device_id": device["id"], "mac_address": mac, "sent": error is None, "error": error}
+                return {"device_id": device["id"], "mac_address": mac, "sent": error is None, "error": error,
+                        **({"timed_out": True} if timed_out else {})}
 
             results = await asyncio.gather(*(send_one(mac, device) for mac, device in targets.items()))
             logger.info(

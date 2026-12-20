@@ -109,8 +109,11 @@ async def check_key_admin(scope, scope_id, request, authorization):
     return None
 
 
-async def dispatch_classroom_action(layout, operation: str, action_payload: DeviceAction | None = None):
-    semaphore = asyncio.Semaphore(gateway.settings.veyon_bulk_concurrency)
+async def dispatch_classroom_action(
+    layout, operation: str, action_payload: DeviceAction | None = None, *, semaphore: asyncio.Semaphore | None = None,
+):
+    if semaphore is None:
+        semaphore = asyncio.Semaphore(gateway.settings.veyon_bulk_concurrency)
     async def send(device):
         try:
             # Queueing and dispatch are bounded. Never retry remote actions.
