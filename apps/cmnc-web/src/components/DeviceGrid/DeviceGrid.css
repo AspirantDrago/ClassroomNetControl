@@ -62,5 +62,37 @@
     border: 1px dashed #64748b;
     border-radius: 10px;
     color: #93c5fd;
-    font-size: 30px;
 }
+
+.device-grid--expanding {
+    grid-template-columns: 40px repeat(var(--device-grid-columns), var(--device-grid-column-width, 128px)) 40px;
+    grid-template-rows: 40px repeat(var(--device-grid-rows), auto) 40px;
+}
+
+.device-grid-edge {
+    display: grid;
+    place-items: center;
+    border: 1px dashed #475569;
+    border-radius: 9px;
+    color: #64748b;
+}
+
+.device-grid-edge.device-drop-active,
+.empty-device-cell.device-drop-active {
+    background: #172942;
+    color: #93c5fd;
+}
+
+.device-drop-plus {
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+}
+
+.device-drop-plus svg { width: 48px; height: 48px; }
+
+.device-grid-edge .device-drop-plus { width: 34px; height: 34px; }
+.device-grid-edge .device-drop-plus svg { width: 28px; height: 28px; }

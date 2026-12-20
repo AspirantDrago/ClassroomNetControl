@@ -528,6 +528,15 @@ export function updateDevice(
     });
 }
 
+export type DeviceGridEdge = "top" | "bottom" | "left" | "right";
+
+export function placeDeviceAtGridEdge(classroomId: number, deviceId: number, edge: DeviceGridEdge, lane: number): Promise<unknown> {
+    return request(`/api/admin/classrooms/${classroomId}/devices/${deviceId}/grid-edge`, {
+        method: "POST",
+        body: JSON.stringify({edge, lane}),
+    });
+}
+
 export function unpinDevice(deviceId: number): Promise<unknown> {
     return request(`/api/admin/devices/${deviceId}/unpin`, {
         method: "POST",

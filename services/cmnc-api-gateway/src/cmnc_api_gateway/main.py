@@ -2315,6 +2315,29 @@ async def admin_update_device(
         ) from exc
 
 
+@app.post("/api/admin/classrooms/{classroom_id}/devices/{device_id}/grid-edge")
+async def admin_place_device_at_grid_edge(
+    classroom_id: int,
+    device_id: int,
+    payload: dict[str, Any],
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> Any:
+    principal = await get_current_principal(request, authorization)
+    if not is_administrator(principal):
+        raise HTTPException(403, "Действие доступно только администраторам")
+    require_permission(principal, PERMISSION_DEVICES_MANAGE)
+    await ensure_classroom_access(principal, classroom_id)
+    try:
+        return await classroom_client.post_json(
+            f"/internal/classrooms/{classroom_id}/devices/{device_id}/grid-edge", json=payload,
+        )
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(exc.response.status_code, exc.response.text) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Сервис аудиторий недоступен") from exc
+
+
 @app.post("/api/admin/devices/{device_id}/pin")
 async def admin_pin_device(
     device_id: int,

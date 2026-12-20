@@ -38,6 +38,7 @@ import {
     onAuthenticationRequired,
     pinObservedDevice,
     unpinDevice,
+    placeDeviceAtGridEdge,
     updateClassroom,
     updateDevice,
 } from "./api";
@@ -989,6 +990,8 @@ export function App() {
         try {
             if (target === "unpin") {
                 await unpinDevice(device.id);
+            } else if (target !== "unpositioned" && "edge" in target) {
+                await placeDeviceAtGridEdge(device.classroom_id, device.id, target.edge, target.lane);
             } else {
                 await updateDevice(device.id, {
                     row_index: target === "unpositioned" ? null : target.row,

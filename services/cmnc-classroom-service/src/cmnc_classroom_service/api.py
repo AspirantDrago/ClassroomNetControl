@@ -1,4 +1,7 @@
-from pydantic import BaseModel
+from itertools import groupby
+from typing import Literal
+
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
@@ -871,6 +874,58 @@ async def create_device(
     await session.refresh(device)
 
     return DeviceRead.model_validate(device)
+
+
+class DeviceGridEdge(BaseModel):
+    edge: Literal["top", "bottom", "left", "right"]
+    lane: int = Field(ge=1)
+
+
+@router.post("/internal/classrooms/{classroom_id}/devices/{device_id}/grid-edge", response_model=DeviceRead)
+async def place_device_at_grid_edge(
+    classroom_id: int,
+    device_id: int,
+    payload: DeviceGridEdge,
+    session: AsyncSession = Depends(get_session),
+) -> DeviceRead:
+    await ensure_classroom_exists(session, classroom_id, lock=True)
+    devices = list(await session.scalars(
+        select(Device).where(Device.classroom_id == classroom_id, Device.is_pinned.is_(True))
+        .order_by(Device.id).with_for_update()
+    ))
+    source = next((device for device in devices if device.id == device_id), None)
+    if source is None:
+        raise HTTPException(404, "Закреплённое устройство не найдено в аудитории")
+
+    positioned = [device for device in devices if (device.row_index or 0) > 0 and (device.column_index or 0) > 0]
+    last_row = max((device.row_index for device in positioned), default=0)
+    last_column = max((device.column_index for device in positioned), default=0)
+    horizontal = payload.edge in {"top", "bottom"}
+    if payload.lane > max(1, last_column if horizontal else last_row):
+        raise HTTPException(409, "Размер сетки изменился. Обновите аудиторию и повторите перенос.")
+
+    try:
+        if payload.edge in {"top", "left"}:
+            field = "row_index" if horizontal else "column_index"
+            source.row_index = source.column_index = None
+            await session.flush()
+            # Shift from the far edge first so every destination is clear before updating its occupants.
+            others = [device for device in devices if device is not source and (getattr(device, field) or 0) > 0]
+            others.sort(key=lambda device: getattr(device, field), reverse=True)
+            for position, occupants in groupby(others, key=lambda device: getattr(device, field)):
+                for device in occupants:
+                    setattr(device, field, position + 1)
+                await session.flush()
+
+        source.row_index = (1 if payload.edge == "top" else last_row + 1) if horizontal else payload.lane
+        source.column_index = payload.lane if horizontal else (1 if payload.edge == "left" else last_column + 1)
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(409, "Не удалось изменить сетку: одна из ячеек уже занята") from exc
+
+    await session.refresh(source)
+    return DeviceRead.model_validate(source)
 
 
 @router.patch(
