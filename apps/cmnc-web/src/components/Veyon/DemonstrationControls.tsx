@@ -4,8 +4,8 @@ import {extractErrorDetail, getDemoSources, getDemonstration, sendDemonstrationF
 import {useNotify, bulkNotification} from "../Notifications/notificationContext";
 
 type Running = {id: string; stream?: MediaStream; video?: HTMLVideoElement; timer?: number; polling?: number; skipped: number; reported: boolean};
-export function DemonstrationControls({scope, targetId, classroomId, disabled = false}: {
-    scope: "devices" | "classrooms"; targetId: number; classroomId: number; disabled?: boolean;
+export function DemonstrationControls({scope, targetId, classroomId, disabled = false, deviceIds}: {
+    scope: "devices" | "classrooms"; targetId: number; classroomId: number; disabled?: boolean; deviceIds?: number[];
 }) {
     const running = useRef<Running | null>(null);
     const mounted = useRef(true);
@@ -58,7 +58,7 @@ export function DemonstrationControls({scope, targetId, classroomId, disabled = 
                 // Must be the first asynchronous operation after the user's click.
                 stream = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 10}, audio: false});
             }
-            const session = await startDemonstration(scope, targetId, fullscreen, sourceId);
+            const session = await startDemonstration(scope, targetId, fullscreen, sourceId, deviceIds);
             sessionId = session.id;
             if (!mounted.current) {await stopDemonstration(session.id); stream?.getTracks().forEach(track => track.stop()); return;}
             const current: Running = {id: session.id, stream, skipped: session.skipped_count ?? 0, reported: false};

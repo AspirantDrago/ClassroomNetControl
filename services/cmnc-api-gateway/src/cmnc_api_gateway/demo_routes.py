@@ -14,6 +14,7 @@ class DemoRequest(BaseModel):
     mode: Literal['demo-fullscreen', 'demo-window']
     source_device_id: int | None = Field(default=None, gt=0)
     confirmed: Literal[True]
+    device_ids: set[int] | None = Field(default=None, min_length=1)
 
 
 def owner(principal):
@@ -72,6 +73,10 @@ def register_demo_routes(app):
     async def classroom_demo(classroom_id: int, payload: DemoRequest, request: Request, authorization: str | None = Header(default=None)):
         principal = await gateway.get_current_principal(request, authorization)
         layout = await authorized_layout(classroom_id, request, authorization, principal)
+        if payload.device_ids is not None:
+            if principal.role != gateway.ROLE_SUPERADMIN or not gateway.is_administrator(principal):
+                raise HTTPException(403, "Демонстрация выбранным ПК доступна только суперадминистратору")
+            layout = {**layout, "devices": [device for device in layout["devices"] if device["id"] in payload.device_ids]}
         devices = bulk_veyon_devices(layout)
         targets = []
         # Invalid IPs are reported rather than silently dropping configured devices.

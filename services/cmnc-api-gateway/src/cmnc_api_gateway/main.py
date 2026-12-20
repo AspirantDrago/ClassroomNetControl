@@ -45,6 +45,7 @@ from cmnc_api_gateway.schemas import (
 )
 from cmnc_api_gateway.settings import settings
 from cmnc_contracts.camera_streams import CAMERA_QUALITY_PATTERN
+from cmnc_contracts.veyon_actions import ADMIN_ACTIONS, DeviceAction
 from cmnc_contracts.permissions import (
     ROLE_ADMIN,
     ROLE_MODERATOR,
@@ -818,18 +819,28 @@ def require_device_overview_access(principal: PrincipalResponse):
 
 
 class OverviewPowerRequest(BaseModel):
-    action: Literal["wake", "power-down"]
+    action: Literal["wake", "power-down", "reboot", "wan-block", "wan-allow"] | DeviceAction
     device_ids: set[int] = Field(min_length=1)
 
 
 @app.post("/api/devices/overview/power")
 async def run_overview_power(
-    payload: OverviewPowerRequest, request: Request, authorization: str | None = Header(default=None),
+    request: Request, authorization: str | None = Header(default=None),
 ):
     from cmnc_api_gateway.veyon_routes import dispatch_classroom_action
 
     principal = await get_current_principal(request, authorization)
     require_device_overview_access(principal)
+    try:
+        payload = OverviewPowerRequest.model_validate(await request.json())
+    except ValueError as exc:
+        raise HTTPException(422, "Проверьте параметры действия и выбор ПК") from exc
+    feature = payload.action if isinstance(payload.action, DeviceAction) else None
+    operation = feature.action if feature is not None else payload.action
+    if operation in ADMIN_ACTIONS and not is_administrator(principal):
+        raise HTTPException(403, "Действие доступно только администраторам")
+    if operation in {"wan-block", "wan-allow"}:
+        require_wan_control_permission(principal)
     try:
         snapshot = await classroom_client.get_json("/internal/device-overview")
     except httpx.HTTPError as exc:
@@ -842,17 +853,35 @@ async def run_overview_power(
         room = entry["classroom"]
         if room.get("is_service") and not can_access_service_classrooms(principal):
             continue
-        protection = "wol_protected" if payload.action == "wake" else "veyon_bulk_protected"
+        protection = {"wake": "wol_protected", "wan-block": "wan_protected", "wan-allow": None}.get(
+            operation, "veyon_bulk_protected")
         targets = [device for device in entry["devices"] if device["id"] in payload.device_ids
-                   and not device.get("is_non_pc") and not device.get(protection)]
+                   and not device.get("is_non_pc") and (protection is None or not device.get(protection))]
         if targets:
             layouts.append({"classroom": room, "devices": targets})
             skipped -= len(targets)
 
+    async def dispatch_wan(device_id: int):
+        action = "block" if operation == "wan-block" else "allow"
+        try:
+            async with asyncio.timeout(45), semaphore:
+                await classroom_client.post_json(f"/internal/devices/{device_id}/wan/{action}")
+            return {"accepted_count": 1}
+        except (TimeoutError, httpx.TimeoutException):
+            return {"failed_count": 1, "timeout_count": 1}
+        except httpx.HTTPError:
+            return {"failed_count": 1}
+
     async def dispatch(layout):
-        if payload.action == "power-down":
-            return await dispatch_classroom_action(layout, "power-down", semaphore=semaphore)
+        if feature is not None:
+            return await dispatch_classroom_action(layout, feature.action, feature, semaphore=semaphore)
+        if operation in {"power-down", "reboot"}:
+            return await dispatch_classroom_action(layout, operation, semaphore=semaphore)
         room, targets = layout["classroom"], layout["devices"]
+        if operation in {"wan-block", "wan-allow"}:
+            outcomes = await asyncio.gather(*(dispatch_wan(device["id"]) for device in targets))
+            return {key: sum(result.get(key, 0) for result in outcomes)
+                    for key in ("accepted_count", "failed_count", "timeout_count")}
         try:
             async with semaphore:
                 router = await get_router_connection_from_inventory(get_classroom_router_id(room))

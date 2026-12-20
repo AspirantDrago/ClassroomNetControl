@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { extractErrorDetail, getDeviceOverview, runOverviewPower, type DeviceOverviewRow, type OverviewPowerAction } from "../../api";
-import { bulkNotification, useNotify } from "../../components/Notifications/notificationContext";
+import { extractErrorDetail, getDeviceOverview, type DeviceOverviewRow } from "../../api";
+import { OverviewActions } from "./OverviewActions";
 import { formatUsername } from "../../utils/usernames";
 import "./DevicesOverviewPage.css";
 
-type Props = {canViewObserved: boolean; onOpenDevice: (row: DeviceOverviewRow) => Promise<void>};
+type Props = {canViewObserved: boolean; canManageCommands: boolean; canDemonstrate: boolean; onOpenDevice: (row: DeviceOverviewRow) => Promise<void>};
 
 const groups = [
     {prefix: "", items: [
@@ -47,11 +47,9 @@ function compareRows(left: DeviceOverviewRow, right: DeviceOverviewRow, key: Sor
     return collator.compare(left[key] ?? "", right[key] ?? "");
 }
 
-export function DevicesOverviewPage({canViewObserved, onOpenDevice}: Props) {
-    const notify = useNotify();
+export function DevicesOverviewPage({canViewObserved, canManageCommands, canDemonstrate, onOpenDevice}: Props) {
     const [rows, setRows] = useState<DeviceOverviewRow[]>([]);
     const [selectedDevices, setSelectedDevices] = useState<Set<number>>(new Set());
-    const [powerAction, setPowerAction] = useState<OverviewPowerAction | null>(null);
     const [query, setQuery] = useState("");
     const [selectedRooms, setSelectedRooms] = useState<Set<number> | null>(null);
     const [filters, setFilters] = useState<Partial<Record<FilterKey, FilterState>>>({});
@@ -98,23 +96,8 @@ export function DevicesOverviewPage({canViewObserved, onOpenDevice}: Props) {
     }
 
     const foundPcIds = visible.filter(row => row.kind === "pc").map(row => row.id);
-    const selectedPcIds = rows.filter(row => row.kind === "pc" && selectedDevices.has(row.id)).map(row => row.id);
-    const selectedOutsideFilters = selectedPcIds.length - foundPcIds.filter(id => selectedDevices.has(id)).length;
-
-    async function runPower(action: OverviewPowerAction) {
-        if (powerAction || selectedPcIds.length === 0) return;
-        const label = action === "wake" ? "Разбудить выбранные" : "Выключить выбранные";
-        setPowerAction(action);
-        try {
-            const response = await runOverviewPower(action, selectedPcIds);
-            const notification = bulkNotification("Все устройства", label, response);
-            notify(notification.content, notification.kind);
-        } catch (error) {
-            notify({context: "Все устройства", action: label, items: [extractErrorDetail(error)]}, "error");
-        } finally {
-            setPowerAction(null);
-        }
-    }
+    const selection = rows.filter(row => row.kind === "pc" && selectedDevices.has(row.id));
+    const selectedOutsideFilters = selection.length - foundPcIds.filter(id => selectedDevices.has(id)).length;
 
     async function open(row: DeviceOverviewRow) {
         setOpening(true);
@@ -137,6 +120,7 @@ export function DevicesOverviewPage({canViewObserved, onOpenDevice}: Props) {
                 setRefresh(value => value + 1);
             }}>Обновить</button>
         </div>
+        <OverviewActions selection={selection} canManageCommands={canManageCommands} canDemonstrate={canDemonstrate} />
         <div className="devices-overview-filters">
             <input className="devices-overview-search" type="search" aria-label="Поиск устройств"
                 placeholder="Имя, IP, MAC или пользователь" value={query} onChange={event => setQuery(event.target.value)} />
@@ -190,17 +174,11 @@ export function DevicesOverviewPage({canViewObserved, onOpenDevice}: Props) {
             <div className="devices-overview-selection-actions">
                 <button type="button" className="secondary-button" disabled={foundPcIds.length === 0 || loading}
                     onClick={() => setSelectedDevices(new Set(foundPcIds))}>Выбрать все найденные</button>
-                <button type="button" className="secondary-button" disabled={selectedPcIds.length === 0}
+                <button type="button" className="secondary-button" disabled={selection.length === 0}
                     onClick={() => setSelectedDevices(new Set())}>Снять выбор</button>
-                <span className="muted">Выбрано ПК: {selectedPcIds.length}
+                <span className="muted">Выбрано ПК: {selection.length}
                     {selectedOutsideFilters > 0 && " (вне фильтра: " + selectedOutsideFilters + ")"}
                 </span>
-            </div>
-            <div className="devices-overview-selection-actions">
-                <button type="button" className="success-button" disabled={powerAction !== null || !selectedPcIds.length}
-                    onClick={() => void runPower("wake")}>Разбудить выбранные</button>
-                <button type="button" className="danger-button" disabled={powerAction !== null || !selectedPcIds.length}
-                    onClick={() => void runPower("power-down")}>Выключить выбранные</button>
             </div>
         </div>
         {error && <p className="error-box" role="alert">{error}</p>}

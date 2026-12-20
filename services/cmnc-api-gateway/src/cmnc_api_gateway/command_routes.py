@@ -1,5 +1,5 @@
 from fastapi import Header, HTTPException, Request, Response
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, Field, SecretStr
 from fastapi.responses import JSONResponse
 from typing import Literal
 from cmnc_api_gateway import main as gateway
@@ -9,6 +9,7 @@ from cmnc_api_gateway.veyon_routes import authorized_layout, authorized_target, 
 class OutputCommand(BaseModel):
     command: SecretStr
     confirmed: Literal[True]
+    device_ids: set[int] | None = Field(default=None, min_length=1)
 
 
 async def administrator(request, authorization):
@@ -61,7 +62,11 @@ def register_command_routes(app):
                                 authorization: str | None = Header(default=None)):
         principal = await administrator(request, authorization)
         layout = await authorized_layout(classroom_id, request, authorization, principal)
+        if payload.device_ids is not None:
+            layout = {**layout, "devices": [device for device in layout["devices"] if device["id"] in payload.device_ids]}
         devices = bulk_veyon_devices(layout)
+        if payload.device_ids is not None and not devices:
+            raise HTTPException(409, "Нет подходящих получателей команды")
         return await start_job(layout, devices, principal, payload.command.get_secret_value(), sum(not d.get("is_non_pc", False) for d in layout["devices"]) - len(devices))
 
     @app.get("/api/veyon/command-jobs/{job_id}")

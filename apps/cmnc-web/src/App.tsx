@@ -1122,7 +1122,10 @@ export function App() {
                             onSelect={(id) => { const classroom = classrooms.find(item => item.id === id); if (classroom && !classroom.is_active) {openEditClassroomForm(classroom); return;} setWakeMessage(null); setOverviewRequested(false); setSelectedClassroomId(id); }}
                         />
 
-                        {overviewOpen ? <DevicesOverviewPage canViewObserved={userCanViewDynamicDevices} onOpenDevice={openDeviceFromOverview} /> : <>
+                        {overviewOpen ? <DevicesOverviewPage canViewObserved={userCanViewDynamicDevices}
+                            canManageCommands={canOrganizeClassrooms}
+                            canDemonstrate={principal.role === "superadmin"}
+                            onOpenDevice={openDeviceFromOverview} /> : <>
                         {error && <pre className="error-box">{error}</pre>}
                         {wakeMessage && <div className="muted" role="status">{wakeMessage}</div>}
 

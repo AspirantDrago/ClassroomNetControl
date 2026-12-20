@@ -341,7 +341,8 @@ export function getDeviceOverview(signal?: AbortSignal): Promise<DeviceOverviewR
     return request("/api/devices/overview", {signal});
 }
 
-export type OverviewPowerAction = "wake" | "power-down";
+export type OverviewPowerAction = "wake" | "power-down" | "reboot" | "wan-block" | "wan-allow"
+    | Parameters<typeof runVeyonAction>[1];
 
 export function runOverviewPower(action: OverviewPowerAction, deviceIds: number[]): Promise<VeyonBulkActionResult> {
     return request("/api/devices/overview/power", {method: "POST", body: JSON.stringify({action, device_ids: deviceIds})});
@@ -1285,8 +1286,8 @@ export type CommandOutputJob = {
         result_received: boolean; dispatch_error: string | null; stdout: string; stderr: string; exit_code: number | null;
         stdout_truncated: boolean; stderr_truncated: boolean}[];
 };
-export function startOutputCommand(scope: "devices" | "classrooms", id: number, command: string): Promise<CommandOutputJob> {
-    return request(`/api/${scope}/${id}/veyon/command-with-output`, {method: "POST", body: JSON.stringify({command, confirmed: true})});
+export function startOutputCommand(scope: "devices" | "classrooms", id: number, command: string, deviceIds?: number[]): Promise<CommandOutputJob> {
+    return request(`/api/${scope}/${id}/veyon/command-with-output`, {method: "POST", body: JSON.stringify({command, confirmed: true, device_ids: deviceIds})});
 }
 export function getOutputCommand(jobId: string, signal?: AbortSignal): Promise<CommandOutputJob> {
     return request(`/api/veyon/command-jobs/${encodeURIComponent(jobId)}`, {signal});
@@ -1303,9 +1304,9 @@ export type DemonstrationStatus = {
 export function getDemoSources(classroomId: number): Promise<{id: number; name: string}[]> {
     return request(`/api/classrooms/${classroomId}/veyon/demo-sources`);
 }
-export function startDemonstration(scope: "devices" | "classrooms", id: number, fullscreen: boolean, sourceDeviceId?: number): Promise<DemonstrationStatus> {
+export function startDemonstration(scope: "devices" | "classrooms", id: number, fullscreen: boolean, sourceDeviceId?: number, deviceIds?: number[]): Promise<DemonstrationStatus> {
     return request(`/api/${scope}/${id}/veyon/demonstrations`, {method: "POST", body: JSON.stringify({
-        mode: fullscreen ? "demo-fullscreen" : "demo-window", source_device_id: sourceDeviceId ?? null, confirmed: true})});
+        mode: fullscreen ? "demo-fullscreen" : "demo-window", source_device_id: sourceDeviceId ?? null, confirmed: true, device_ids: deviceIds})});
 }
 export function getDemonstration(id: string): Promise<DemonstrationStatus> {
     return request(`/api/veyon/demonstrations/${encodeURIComponent(id)}`);

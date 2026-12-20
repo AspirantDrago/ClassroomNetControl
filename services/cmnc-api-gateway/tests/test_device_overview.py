@@ -2,9 +2,11 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from cmnc_api_gateway import main as gateway, veyon_routes
+from cmnc_api_gateway import main as gateway
+from cmnc_api_gateway import veyon_routes
 from cmnc_api_gateway.schemas import PrincipalResponse
 from cmnc_contracts.permissions import PERMISSION_CLASSROOMS_READ_ALL
+from cmnc_contracts.veyon_actions import DeviceAction
 
 
 @pytest.mark.asyncio
@@ -56,7 +58,7 @@ async def test_overview_preserves_role_visibility_and_loads_each_router_once(mon
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("action", ["wake", "power-down"])
+@pytest.mark.parametrize("action", ["wake", "power-down", {"action": "message", "text": "Test message"}])
 async def test_overview_power_checks_device_protection_and_room_visibility(monkeypatch, action):
     principal = PrincipalResponse(principal_type="user", id=1, role="moderator", display_name="Test",
                                   classroom_ids=[], permissions=[PERMISSION_CLASSROOMS_READ_ALL])
@@ -88,3 +90,14 @@ async def test_overview_power_checks_device_protection_and_room_visibility(monke
             assert [call.args[0]["devices"] for call in shutdown.await_args_list] == [[{"id": 1}], [{"id": 3}]]
             assert shutdown.await_args_list[0].kwargs["semaphore"] is shutdown.await_args_list[1].kwargs["semaphore"]
             wake.assert_not_awaited()
+            if isinstance(action, dict):
+                assert all(isinstance(call.args[2], DeviceAction) and call.args[2].text == "Test message"
+                           for call in shutdown.await_args_list)
+        forbidden = await client.post("/api/devices/overview/power", json={
+            "action": {"action": "command", "text": "placeholder"}, "device_ids": [1],
+        })
+        assert forbidden.status_code == 403
+        invalid = await client.post("/api/devices/overview/power", json={
+            "action": {"action": "login", "password": "local-fixture-only"}, "device_ids": [1],
+        })
+        assert invalid.status_code == 422 and "local-fixture-only" not in invalid.text

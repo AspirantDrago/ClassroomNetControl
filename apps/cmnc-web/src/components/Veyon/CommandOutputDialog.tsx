@@ -4,8 +4,8 @@ import { extractErrorDetail, getOutputCommand, startOutputCommand, type CommandO
 import { copyText } from "../../clipboard";
 import "./CommandOutputDialog.css";
 
-export function CommandOutputDialog({scope, targetId, title, onClose}: {
-    scope: "devices" | "classrooms"; targetId: number; title: string; onClose: () => void;
+export function CommandOutputDialog({scope, targetId, title, onClose, deviceIds}: {
+    scope: "devices" | "classrooms"; targetId: number; title: string; onClose: () => void; deviceIds?: number[];
 }) {
     const ref = useRef<HTMLDialogElement>(null);
     const titleId = useId();
@@ -38,7 +38,7 @@ export function CommandOutputDialog({scope, targetId, title, onClose}: {
     async function submit() {
         if (busy || !command.trim()) return;
         setBusy(true); setError(null);
-        try {setJob(await startOutputCommand(scope, targetId, command)); setNow(Date.now());}
+        try {setJob(await startOutputCommand(scope, targetId, command, deviceIds)); setNow(Date.now());}
         catch (err) {setError(extractErrorDetail(err));}
         finally {setBusy(false);}
     }
