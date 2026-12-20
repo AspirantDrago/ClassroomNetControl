@@ -892,6 +892,7 @@ export function App() {
             veyonBulkProtected: false,
             wolProtected: false,
             isNonPc: false,
+            hiddenFromOverview: false,
         });
     }
 
@@ -919,6 +920,7 @@ export function App() {
             veyonBulkProtected: device.veyon_bulk_protected ?? false,
             wolProtected: device.wol_protected ?? false,
             isNonPc: device.is_non_pc ?? false,
+            hiddenFromOverview: device.hidden_from_overview ?? false,
         });
     }
 
@@ -954,6 +956,7 @@ export function App() {
                     veyon_bulk_protected: deviceForm.veyonBulkProtected,
                     wol_protected: deviceForm.wolProtected,
                     is_non_pc: deviceForm.isNonPc,
+                    hidden_from_overview: deviceForm.hiddenFromOverview,
                 });
             } else {
                 await updateDevice(deviceForm.device.id, {
@@ -964,6 +967,7 @@ export function App() {
                     veyon_bulk_protected: deviceForm.veyonBulkProtected,
                     wol_protected: deviceForm.wolProtected,
                     is_non_pc: deviceForm.isNonPc,
+                    hidden_from_overview: deviceForm.hiddenFromOverview,
                 });
             }
 

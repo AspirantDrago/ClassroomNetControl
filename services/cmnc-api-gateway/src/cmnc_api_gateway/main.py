@@ -856,6 +856,7 @@ async def run_overview_power(
         protection = {"wake": "wol_protected", "wan-block": "wan_protected", "wan-allow": None}.get(
             operation, "veyon_bulk_protected")
         targets = [device for device in entry["devices"] if device["id"] in payload.device_ids
+                   and not device.get("hidden_from_overview")
                    and not device.get("is_non_pc") and (protection is None or not device.get(protection))]
         if targets:
             layouts.append({"classroom": room, "devices": targets})
@@ -930,6 +931,8 @@ async def get_device_overview(request: Request, authorization: str | None = Head
         scope = {"classroom_id": room["id"], "classroom_name": room["name"]}
         observed = observed_by_router[get_classroom_router_id(room)]
         for device in entry["devices"]:
+            if device.get("hidden_from_overview"):
+                continue
             mac = device["mac_address"]
             seen = observed.get(mac.upper(), {})
             online = bool(seen.get("active"))
@@ -2450,7 +2453,10 @@ async def admin_update_device(
     allowed_payload = {
         key: value
         for key, value in payload.items()
-        if key in {"inventory_name", "row_index", "column_index", "wan_protected", "veyon_bulk_protected", "wol_protected", "is_non_pc"}
+        if key in {
+            "inventory_name", "row_index", "column_index", "wan_protected",
+            "veyon_bulk_protected", "wol_protected", "is_non_pc", "hidden_from_overview",
+        }
     }
 
     try:
@@ -2572,6 +2578,10 @@ async def admin_pin_observed_device(
     if not isinstance(wol_protected, bool):
         raise HTTPException(status_code=422, detail="wol_protected must be a boolean")
 
+    hidden_from_overview = payload.get("hidden_from_overview", False)
+    if not isinstance(hidden_from_overview, bool):
+        raise HTTPException(422, "hidden_from_overview must be a boolean")
+
     raw_inventory_name = payload.get("inventory_name")
     if raw_inventory_name is not None and not isinstance(raw_inventory_name, str):
         raise HTTPException(status_code=422, detail="inventory_name must be a string")
@@ -2646,6 +2656,7 @@ async def admin_pin_observed_device(
         "is_pinned": True,
         "wan_protected": wan_protected,
         "is_non_pc": is_non_pc,
+        "hidden_from_overview": hidden_from_overview,
         "veyon_bulk_protected": veyon_bulk_protected or is_non_pc,
         "wol_protected": wol_protected,
         "wan_allowed": True,

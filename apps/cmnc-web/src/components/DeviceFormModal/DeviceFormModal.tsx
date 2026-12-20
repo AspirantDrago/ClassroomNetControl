@@ -18,6 +18,7 @@ export type DeviceFormState =
     veyonBulkProtected: boolean;
     wolProtected: boolean;
     isNonPc: boolean;
+    hiddenFromOverview: boolean;
 }
     | {
     mode: "edit-device";
@@ -29,6 +30,7 @@ export type DeviceFormState =
     veyonBulkProtected: boolean;
     wolProtected: boolean;
     isNonPc: boolean;
+    hiddenFromOverview: boolean;
 };
 
 type DeviceFormModalProps = {
@@ -289,6 +291,12 @@ export function DeviceFormModal(props: DeviceFormModalProps) {
                     <input type="checkbox" checked={form.wolProtected}
                         onChange={(event) => onChange({ ...form, wolProtected: event.target.checked })} />
                     <span>Защита от пробуждения WoL</span>
+                </label>
+
+                <label className="checkbox-field hidden-overview-setting">
+                    <input type="checkbox" checked={form.hiddenFromOverview}
+                        onChange={event => onChange({...form, hiddenFromOverview: event.target.checked})} />
+                    <span>Не отображать в общем списке</span>
                 </label>
 
                 <div className="modal-actions">

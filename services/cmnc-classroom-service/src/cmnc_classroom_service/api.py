@@ -851,6 +851,7 @@ async def create_device(
         existing_device.wan_allowed = True if payload.wan_protected else payload.wan_allowed
         existing_device.wan_protected = payload.wan_protected
         existing_device.is_non_pc = payload.is_non_pc
+        existing_device.hidden_from_overview = payload.hidden_from_overview
         existing_device.veyon_bulk_protected = payload.veyon_bulk_protected or payload.is_non_pc
         existing_device.wol_protected = payload.wol_protected
         existing_device.sync_status = "applied"
@@ -876,6 +877,7 @@ async def create_device(
         wan_allowed=True if payload.wan_protected else payload.wan_allowed,
         wan_protected=payload.wan_protected,
         is_non_pc=payload.is_non_pc,
+        hidden_from_overview=payload.hidden_from_overview,
         veyon_bulk_protected=payload.veyon_bulk_protected or payload.is_non_pc,
         wol_protected=payload.wol_protected,
         sync_status="applied",
@@ -1040,6 +1042,7 @@ async def pin_device(
     device.policy_generation += 1
     device.is_pinned = True
     device.is_non_pc = payload.is_non_pc
+    device.hidden_from_overview = payload.hidden_from_overview
     device.veyon_bulk_protected = payload.veyon_bulk_protected or payload.is_non_pc
     device.wol_protected = payload.wol_protected
 

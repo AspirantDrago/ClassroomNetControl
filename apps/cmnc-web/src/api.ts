@@ -30,6 +30,7 @@ export type DashboardDevice = {
     veyon_bulk_protected: boolean;
     wol_protected: boolean;
     is_non_pc?: boolean;
+    hidden_from_overview?: boolean;
     policy_generation: number;
     sync_status: string;
     sync_error: string | null;
@@ -488,6 +489,7 @@ export type PinObservedDeviceRequest = {
     veyon_bulk_protected?: boolean;
     wol_protected?: boolean;
     is_non_pc?: boolean;
+    hidden_from_overview?: boolean;
 };
 
 export type DeleteObservedDevicesResponse = {
@@ -548,6 +550,7 @@ export type UpdateDeviceRequest = {
     veyon_bulk_protected?: boolean;
     wol_protected?: boolean;
     is_non_pc?: boolean;
+    hidden_from_overview?: boolean;
 };
 
 export function updateDevice(

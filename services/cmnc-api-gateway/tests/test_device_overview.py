@@ -25,13 +25,15 @@ async def test_overview_preserves_role_visibility_and_loads_each_router_once(mon
     snapshot = AsyncMock(return_value={"rooms": [
         {"classroom": {"id": 1, "router_id": 5, "name": "Lab", "subnet_cidr": "192.0.2.0/24"},
          "devices": [{"id": 1, "mac_address": "PC-MAC", "inventory_name": "PC", "wan_allowed": False, "hostname": "Saved-PC",
-                      "wan_protected": True, "veyon_bulk_protected": True, "wol_protected": True}]},
+                      "wan_protected": True, "veyon_bulk_protected": True, "wol_protected": True},
+                     {"id": 6, "mac_address": "HIDDEN-MAC", "inventory_name": "Hidden", "hidden_from_overview": True}]},
         {"classroom": {"id": 2, "router_id": 5, "name": "Service", "subnet_cidr": "192.0.3.0/24", "is_service": True},
          "devices": [{"id": 2, "mac_address": "CAM-MAC", "inventory_name": "Camera", "is_non_pc": True}]},
     ], "users": {"1": {"current_user_known": True, "current_user": "EXAMPLE\\student"}}})
     observed = AsyncMock(return_value={"devices": [
         {"id": 11, "mac_address": "PC-MAC", "active": True, "active_ip": "192.0.2.10", "hostname": "MikroTik-PC"},
         {"id": 12, "mac_address": "CAM-MAC", "active": True, "active_ip": "192.0.3.10"},
+        {"id": 16, "mac_address": "HIDDEN-MAC", "active": True, "active_ip": "192.0.2.16", "hostname": "Hidden"},
         {"id": 13, "mac_address": "NEW-MAC", "active": False, "active_ip": "192.0.2.11", "hostname": "Discovered"},
     ]})
     monkeypatch.setattr(gateway.classroom_client, "get_json", snapshot)
@@ -68,7 +70,7 @@ async def test_overview_power_checks_device_protection_and_room_visibility(monke
         {"classroom": {"id": 1, "router_id": 1, "subnet_cidr": "192.0.2.0/24"},
          "devices": [{"id": 1}, {"id": 2, "wol_protected": True, "veyon_bulk_protected": True}]},
         {"classroom": {"id": 2, "router_id": 1, "subnet_cidr": "192.0.3.0/24"},
-         "devices": [{"id": 3}, {"id": 4, "is_non_pc": True}]},
+         "devices": [{"id": 3}, {"id": 4, "is_non_pc": True}, {"id": 6, "hidden_from_overview": True}]},
         {"classroom": {"id": 3, "router_id": 1, "is_service": True}, "devices": [{"id": 5}]},
     ]
     monkeypatch.setattr(gateway.classroom_client, "get_json", AsyncMock(return_value={"rooms": entries}))
@@ -80,10 +82,10 @@ async def test_overview_power_checks_device_protection_and_room_visibility(monke
     monkeypatch.setattr(veyon_routes, "dispatch_classroom_action", shutdown)
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=gateway.app), base_url="http://test") as client:
-        response = await client.post("/api/devices/overview/power", json={"action": action, "device_ids": [1, 1, 2, 3, 4, 5, 99]})
+        response = await client.post("/api/devices/overview/power", json={"action": action, "device_ids": [1, 1, 2, 3, 4, 5, 6, 99]})
         assert response.status_code == 200
         assert response.json()["accepted_count"] == 2
-        assert response.json()["skipped_count"] == 4
+        assert response.json()["skipped_count"] == 5
         if action == "wake":
             assert [call.args[-1] for call in wake.await_args_list] == [[{"id": 1}], [{"id": 3}]]
             shutdown.assert_not_awaited()

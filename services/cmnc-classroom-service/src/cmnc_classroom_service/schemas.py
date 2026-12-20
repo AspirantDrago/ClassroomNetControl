@@ -85,6 +85,7 @@ class DeviceRead(BaseModel):
     veyon_bulk_protected: bool = False
     wol_protected: bool = False
     is_non_pc: bool = False
+    hidden_from_overview: bool = False
     policy_generation: int
     sync_status: str
     sync_error: str | None
@@ -186,6 +187,7 @@ class DeviceCreate(BaseModel):
     veyon_bulk_protected: bool = False
     wol_protected: bool = False
     is_non_pc: bool = False
+    hidden_from_overview: bool = False
 
 
 class DeviceUpdate(BaseModel):
@@ -201,6 +203,7 @@ class DeviceUpdate(BaseModel):
     veyon_bulk_protected: bool = False
     wol_protected: bool = False
     is_non_pc: bool = False
+    hidden_from_overview: bool = False
 
 
 class DevicePinRequest(BaseModel):
@@ -214,3 +217,4 @@ class DevicePinRequest(BaseModel):
     veyon_bulk_protected: bool = False
     wol_protected: bool = False
     is_non_pc: bool = False
+    hidden_from_overview: bool = False

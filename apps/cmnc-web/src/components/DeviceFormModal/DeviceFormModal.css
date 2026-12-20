@@ -208,6 +208,7 @@
     #device-info-panel > .readonly-grid { grid-template-columns: 1fr; }
 }
 
+.hidden-overview-setting,
 .non-pc-setting { color: #ef4444; }
 .non-pc-setting input { accent-color: #ef4444; }
 

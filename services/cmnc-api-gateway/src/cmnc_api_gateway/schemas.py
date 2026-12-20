@@ -26,6 +26,7 @@ class DashboardDevice(BaseModel):
     veyon_bulk_protected: bool = False
     wol_protected: bool = False
     is_non_pc: bool = False
+    hidden_from_overview: bool = False
     policy_generation: int
     sync_status: str
     sync_error: str | None
