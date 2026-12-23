@@ -56,7 +56,7 @@ export function AccountPage({ principal, onPrincipalChanged }: AccountPageProps)
         <section className="account-page">
             <div className="account-card">
                 <div className="account-card__header">
-                    <h2>Учётная запись</h2>
+                    <h2>Учётная запись ?</h2>
                     <p className="muted">
                         Здесь можно изменить только отображаемое имя и пароль.
                     </p>
