@@ -3187,43 +3187,50 @@ async def get_classroom_camera_resolutions(
     return resolutions
 
 
-_refreshing_cameras: set[int] = set()
+_refreshing_cameras: dict[tuple[int, int], asyncio.Task[dict[str, Any]]] = {}
 
 
-@app.post("/api/classrooms/{classroom_id}/cameras/{camera_id}/refresh-profiles", status_code=204)
+@app.post("/api/classrooms/{classroom_id}/cameras/{camera_id}/refresh-profiles")
 async def refresh_camera_profiles(
     classroom_id: int,
     camera_id: int,
     request: Request,
     authorization: str | None = Header(default=None),
-) -> Response:
+) -> dict[str, Any]:
     principal = await get_current_principal(request, authorization)
     await ensure_classroom_access(principal, classroom_id)
     camera = await get_camera_or_404(classroom_id, camera_id)
     if not camera.get("is_enabled") or not camera.get("onvif"):
         raise HTTPException(404, "ONVIF camera not found")
-    if camera_id in _refreshing_cameras:
-        return Response(status_code=204)
+    key = (classroom_id, camera_id)
+    task = _refreshing_cameras.get(key)
+    if task is None:
+        task = asyncio.create_task(_refresh_camera_profiles(classroom_id, camera_id, camera))
+        _refreshing_cameras[key] = task
+    # Closing one player must not cancel discovery for other viewers.
+    return await asyncio.shield(task)
 
-    _refreshing_cameras.add(camera_id)
+
+async def _refresh_camera_profiles(classroom_id: int, camera_id: int, camera: dict[str, Any]) -> dict[str, Any]:
     try:
         # Only use the saved connection. Discovery runs outside the database lock.
         profiles = await prepare_camera_payload(
             {"onvif": connection_fields(camera["onvif"])}, camera, force_refresh=True, require_complete=True,
         )
         if any(camera.get(key) != value for key, value in profiles.items()):
-            await classroom_client.patch_json(
+            camera = await classroom_client.patch_json(
                 f"/internal/classrooms/{classroom_id}/cameras/{camera_id}",
                 json={**profiles, "expected_updated_at": camera["updated_at"]},
             )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code != 409:
             raise HTTPException(502, "Не удалось обновить профили камеры") from exc
+        camera = await get_camera_or_404(classroom_id, camera_id)
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Сервис аудиторий недоступен") from exc
     finally:
-        _refreshing_cameras.discard(camera_id)
-    return Response(status_code=204)
+        _refreshing_cameras.pop((classroom_id, camera_id), None)
+    return camera_quality_info(camera)
 
 
 @app.post("/api/classrooms/{classroom_id}/cameras/{camera_id}/session")

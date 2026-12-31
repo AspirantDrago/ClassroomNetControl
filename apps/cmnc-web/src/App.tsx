@@ -2,7 +2,7 @@ import { ClassroomInternetActions } from "./components/ClassroomInternetActions"
 import { SettingsPage } from "./pages/SettingsPage/SettingsPage";
 import { useDisplaySettings } from "./config/displaySettings";
 import { useNotify, bulkNotification } from "./components/Notifications/notificationContext";
-import { type CSSProperties, type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     allowClassroomWan,
     allowDeviceWan,
@@ -23,6 +23,7 @@ import {
     type AdminRouter,
     type Classroom,
     type ClassroomDashboard,
+    type CameraQualityInfo,
     type CurrentPrincipal,
     type DashboardDevice,
     type DeviceOverviewRow,
@@ -129,6 +130,17 @@ export function App() {
     const [routers, setRouters] = useState<AdminRouter[]>([]);
     const [selectedClassroomId, setSelectedClassroomId] = useState<number | null>(null);
     const [dashboard, setDashboard] = useState<ClassroomDashboard | null>(null);
+    const cameraRevision = useRef(0);
+    const updateCameraProfiles = useCallback((classroomId: number, cameraId: number, profiles: CameraQualityInfo) => {
+        cameraRevision.current++;
+        setDashboard(current => {
+            if (current?.classroom.id !== classroomId) return current;
+            const cameras = current.cameras.map(camera =>
+                camera.id === cameraId && camera.onvif ? {...camera, ...profiles} : camera,
+            );
+            return {...current, cameras};
+        });
+    }, []);
     const veyonConfigured = dashboard?.veyon_configured === true;
     useEffect(() => {
         if (!dashboard?.veyon_configuration_stale) return;
@@ -335,9 +347,11 @@ export function App() {
                 return;
             }
 
+            // A poll started before discovery may still contain the old quality list.
+            const revision = cameraRevision.current;
             getClassroomDashboard(selectedClassroomId)
                 .then((data) => {
-                    if (!cancelled) {
+                    if (!cancelled && revision === cameraRevision.current) {
                         setDashboard(data);
                     }
                 })
@@ -1174,6 +1188,7 @@ export function App() {
                                             key={camera.id ?? camera.name}
                                             classroomId={dashboard.classroom.id}
                                             camera={camera}
+                                            onProfilesUpdated={updateCameraProfiles}
                                             canControlOnvif={!workstationPrincipal}
                                             canViewInformation={userCanOpenSettings}
                                         />

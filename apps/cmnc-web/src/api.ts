@@ -456,7 +456,7 @@ export function refreshClassroomCameraProfiles(
     classroomId: number,
     cameraId: number,
     signal: AbortSignal,
-): Promise<void> {
+): Promise<CameraQualityInfo> {
     return request(`/api/classrooms/${classroomId}/cameras/${cameraId}/refresh-profiles`, {method: "POST", signal});
 }
 

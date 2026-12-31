@@ -95,13 +95,20 @@ async def test_refresh_profiles_uses_saved_connection_and_only_writes_changes(mo
     monkeypatch.setattr(main, "get_current_principal", AsyncMock())
     monkeypatch.setattr(main, "ensure_classroom_access", AsyncMock())
     monkeypatch.setattr(main, "get_camera_or_404", AsyncMock(return_value=camera))
-    save = AsyncMock()
+    save = AsyncMock(side_effect=lambda path, json: {**camera, **json})
     monkeypatch.setattr(main.classroom_client, "patch_json", save)
     stream = onvif.MediaStream(camera["rtsp_main_stream"], onvif.MEDIA, "/media", "high", "2560×1440")
     discover = AsyncMock(return_value={"main": stream})
     monkeypatch.setattr(onvif, "discover", discover)
 
-    await main.refresh_camera_profiles(1, 42, None, None)
+    first, second = await asyncio.gather(
+        main.refresh_camera_profiles(1, 42, None, None),
+        main.refresh_camera_profiles(1, 42, None, None),
+    )
+    discover.assert_awaited_once()
+    assert first == second == {
+        "qualities": ["main"], "quality_resolutions": {"main": "2560×1440"}, "default_quality": "main",
+    }
     assert discover.call_args.args[0].password.get_secret_value() == "test@pass"
     saved = save.call_args.kwargs["json"]
     assert saved["expected_updated_at"] == camera["updated_at"]
@@ -109,7 +116,7 @@ async def test_refresh_profiles_uses_saved_connection_and_only_writes_changes(mo
     assert saved["default_quality"] == "main"
     assert saved["onvif"]["profiles"]["main"]["resolution"] == "2560×1440"
     camera.update(saved)
-    await main.refresh_camera_profiles(1, 42, None, None)
+    assert await main.refresh_camera_profiles(1, 42, None, None) == first
     save.assert_awaited_once()
 
     discover.side_effect = TimeoutError()
@@ -117,4 +124,4 @@ async def test_refresh_profiles_uses_saved_connection_and_only_writes_changes(mo
         await main.refresh_camera_profiles(1, 42, None, None)
     assert error.value.status_code == 422
     save.assert_awaited_once()
-    assert 42 not in main._refreshing_cameras
+    assert (1, 42) not in main._refreshing_cameras

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
     type CameraQuality,
+    type CameraQualityInfo,
     type ClassroomCamera,
     extractErrorDetail,
     refreshClassroomCameraProfiles,
@@ -18,6 +19,7 @@ import "./ClassroomCameraPanel.css";
 type ClassroomCameraPanelProps = {
     classroomId: number;
     camera: ClassroomCamera;
+    onProfilesUpdated: (classroomId: number, cameraId: number, profiles: CameraQualityInfo) => void;
     canViewInformation?: boolean;
     canControlOnvif?: boolean;
 };
@@ -47,6 +49,7 @@ function requestFullscreen(element: HTMLElement, video?: HTMLVideoElement): Prom
 export function ClassroomCameraPanel({
     classroomId,
     camera,
+    onProfilesUpdated,
     canViewInformation = false,
     canControlOnvif = false,
 }: ClassroomCameraPanelProps) {
@@ -94,16 +97,20 @@ export function ClassroomCameraPanel({
         }
     }, [isMuted]);
 
-    // Start playback independently. Dashboard polling picks up the saved profiles.
     useEffect(() => {
         if (!isOpen || !camera.onvif || !camera.enabled || camera.id === null) return;
 
         const controller = new AbortController();
-        void refreshClassroomCameraProfiles(classroomId, camera.id, controller.signal).catch(() => {
-            // Keep the last working profiles if the camera is unreachable.
-        });
+        const cameraId = camera.id;
+        void refreshClassroomCameraProfiles(classroomId, cameraId, controller.signal)
+            .then(profiles => {
+                if (!controller.signal.aborted && profiles) onProfilesUpdated(classroomId, cameraId, profiles);
+            })
+            .catch(() => {
+                // Keep the last working profiles if the camera is unreachable.
+            });
         return () => controller.abort();
-    }, [camera.id, camera.onvif, camera.enabled, classroomId, isOpen]);
+    }, [camera.id, camera.onvif, camera.enabled, classroomId, isOpen, onProfilesUpdated]);
 
     const playback = useCameraWebRtc(videoRef, classroomId, camera.id, selectedQuality, isOpen && camera.enabled);
     const sessionQuality = playback.phase === "playing" ? selectedQuality : null;
