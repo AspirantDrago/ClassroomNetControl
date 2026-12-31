@@ -37,6 +37,10 @@ class ClassroomCameraRead(BaseModel):
     default_quality: str
 
 
+class ClassroomCameraSnapshot(ClassroomCameraRead):
+    updated_at: datetime
+
+
 class ClassroomCameraCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     sort_order: int | None = None
@@ -52,6 +56,7 @@ class ClassroomCameraOrder(BaseModel):
 
 
 class ClassroomCameraUpdate(BaseModel):
+    expected_updated_at: datetime | None = None
     name: str | None = Field(default=None, min_length=1, max_length=255)
     sort_order: int | None = None
     is_enabled: bool | None = None

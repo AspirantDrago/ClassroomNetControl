@@ -135,7 +135,7 @@ async def call(client, settings, path, ns, action, fields=None):
     return result
 
 
-async def discover(settings: OnvifConnection) -> dict[str, MediaStream]:
+async def discover(settings: OnvifConnection, *, require_complete: bool = False) -> dict[str, MediaStream]:
     device_path = "/onvif/device_service"
     async with camera_client(settings) as client:
         request = partial(call, client, settings)
@@ -204,6 +204,8 @@ async def discover(settings: OnvifConnection) -> dict[str, MediaStream]:
                         return await stream(profile)
 
                 discovered = await asyncio.gather(*(fetch_stream(profile) for profile in profiles))
+                if require_complete and None in discovered:
+                    raise OnvifError("Incomplete ONVIF stream response")
                 unique = {}
                 for item in discovered:
                     if item is not None:
@@ -324,7 +326,7 @@ async def request_keyframe(metadata: dict, quality: str, rtsp_url: str) -> None:
 
 
 async def prepare_camera_payload(
-    payload: dict, existing: dict | None = None, *, force_refresh: bool = False,
+    payload: dict, existing: dict | None = None, *, force_refresh: bool = False, require_complete: bool = False,
 ) -> dict:
     data = dict(payload)
     force_refresh = data.pop("refresh_onvif", False) is True or force_refresh
@@ -350,7 +352,7 @@ async def prepare_camera_payload(
 
     try:
         async with asyncio.timeout(15):
-            streams = await discover(settings)
+            streams = await discover(settings, require_complete=require_complete)
     except ONVIF_ERRORS + (TimeoutError,):
         if preserved is not None and not force_refresh:
             return preserved

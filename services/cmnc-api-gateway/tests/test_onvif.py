@@ -1,4 +1,5 @@
 import asyncio
+from unittest.mock import AsyncMock
 from xml.etree import ElementTree as ET
 
 import httpx
@@ -81,3 +82,39 @@ def test_onvif_discovery_selects_streams_and_keeps_credentials_internal(monkeypa
     asyncio.run(onvif.request_keyframe(public["onvif"], "main", result["rtsp_main_stream"]))
     asyncio.run(onvif.request_keyframe(result["onvif"], mid, result["onvif"]["profiles"][mid]["rtsp_url"]))
     assert keyframe_tokens == ["low", "high", "mid"]
+
+
+@pytest.mark.asyncio
+async def test_refresh_profiles_uses_saved_connection_and_only_writes_changes(monkeypatch):
+    camera = {
+        "is_enabled": True, "updated_at": "2026-12-30T12:00:00Z", "default_quality": "sub",
+        "onvif": {"host": "camera.local", "port": 80, "username": "user", "profiles_complete": True},
+        "rtsp_main_stream": "rtsp://user:test%40pass@camera.local/high",
+        "rtsp_sub_stream": "rtsp://user:test%40pass@camera.local/low",
+    }
+    monkeypatch.setattr(main, "get_current_principal", AsyncMock())
+    monkeypatch.setattr(main, "ensure_classroom_access", AsyncMock())
+    monkeypatch.setattr(main, "get_camera_or_404", AsyncMock(return_value=camera))
+    save = AsyncMock()
+    monkeypatch.setattr(main.classroom_client, "patch_json", save)
+    stream = onvif.MediaStream(camera["rtsp_main_stream"], onvif.MEDIA, "/media", "high", "2560×1440")
+    discover = AsyncMock(return_value={"main": stream})
+    monkeypatch.setattr(onvif, "discover", discover)
+
+    await main.refresh_camera_profiles(1, 42, None, None)
+    assert discover.call_args.args[0].password.get_secret_value() == "test@pass"
+    saved = save.call_args.kwargs["json"]
+    assert saved["expected_updated_at"] == camera["updated_at"]
+    assert saved["rtsp_sub_stream"] is None
+    assert saved["default_quality"] == "main"
+    assert saved["onvif"]["profiles"]["main"]["resolution"] == "2560×1440"
+    camera.update(saved)
+    await main.refresh_camera_profiles(1, 42, None, None)
+    save.assert_awaited_once()
+
+    discover.side_effect = TimeoutError()
+    with pytest.raises(main.HTTPException) as error:
+        await main.refresh_camera_profiles(1, 42, None, None)
+    assert error.value.status_code == 422
+    save.assert_awaited_once()
+    assert 42 not in main._refreshing_cameras

@@ -452,12 +452,12 @@ export function getClassroomCameraInformation(classroomId: number, cameraId: num
     return request<CameraInformation>(`/api/classrooms/${classroomId}/cameras/${cameraId}/info`, {signal});
 }
 
-export function getClassroomCameraResolutions(
+export function refreshClassroomCameraProfiles(
     classroomId: number,
     cameraId: number,
     signal: AbortSignal,
-): Promise<Partial<Record<CameraQuality, string>>> {
-    return request(`/api/classrooms/${classroomId}/cameras/${cameraId}/resolutions`, {signal});
+): Promise<void> {
+    return request(`/api/classrooms/${classroomId}/cameras/${cameraId}/refresh-profiles`, {method: "POST", signal});
 }
 
 function cameraSessionPath(classroomId: number, sessionId: string): string {

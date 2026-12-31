@@ -23,6 +23,7 @@ from cmnc_classroom_service.schemas import (
     ClassroomCameraCreate,
     ClassroomCameraOrder,
     ClassroomCameraRead,
+    ClassroomCameraSnapshot,
     ClassroomCameraSourceResponse,
     ClassroomCameraUpdate,
     ClassroomCreate,
@@ -187,16 +188,16 @@ async def get_camera_or_404(
 
 @router.get(
     "/internal/classrooms/{classroom_id}/cameras",
-    response_model=list[ClassroomCameraRead],
+    response_model=list[ClassroomCameraSnapshot],
 )
 async def get_classroom_cameras(
     classroom_id: int,
     session: AsyncSession = Depends(get_session),
-) -> list[ClassroomCameraRead]:
+) -> list[ClassroomCameraSnapshot]:
     await ensure_classroom_exists(session, classroom_id)
 
     cameras = await list_classroom_cameras(session, classroom_id)
-    return [ClassroomCameraRead.model_validate(camera) for camera in cameras]
+    return [ClassroomCameraSnapshot.model_validate(camera) for camera in cameras]
 
 
 async def list_classroom_cameras(session: AsyncSession, classroom_id: int) -> list[ClassroomCamera]:
@@ -315,7 +316,9 @@ async def update_classroom_camera(
 ) -> ClassroomCameraRead:
     await ensure_classroom_exists(session, classroom_id, lock=True)
     camera = await get_camera_or_404(session, classroom_id, camera_id)
-    update_data = payload.model_dump(exclude_unset=True)
+    if payload.expected_updated_at is not None and camera.updated_at != payload.expected_updated_at:
+        raise HTTPException(409, "Camera settings changed during discovery")
+    update_data = payload.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
 
     if "name" in update_data and isinstance(update_data["name"], str):
         update_data["name"] = update_data["name"].strip()

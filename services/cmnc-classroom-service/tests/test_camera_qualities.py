@@ -37,6 +37,14 @@ def test_onvif_middle_quality_is_saved_and_served():
                     1, camera.id, ClassroomCameraUpdate(onvif=None), session,
                 )
                 assert changed.default_quality == "sub"
+                snapshot, = await api.get_classroom_cameras(1, session)
+                with pytest.raises(HTTPException) as conflict:
+                    await api.update_classroom_camera(
+                        1, camera.id, ClassroomCameraUpdate(
+                            expected_updated_at=snapshot.updated_at.replace(year=2001), onvif=metadata,
+                        ), session,
+                    )
+                assert conflict.value.status_code == 409
         finally:
             await engine.dispose()
 

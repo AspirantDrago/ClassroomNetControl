@@ -23,6 +23,7 @@ from cmnc_api_gateway.onvif import (
     ONVIF_ERRORS,
     authority,
     camera_quality_info,
+    connection_fields,
     discover_camera_resolutions,
     prepare_camera_payload,
     public_camera,
@@ -3184,6 +3185,45 @@ async def get_classroom_camera_resolutions(
     if len(resolutions) < len(get_camera_qualities(camera)):
         resolutions = {**await discover_camera_resolutions(camera), **resolutions}
     return resolutions
+
+
+_refreshing_cameras: set[int] = set()
+
+
+@app.post("/api/classrooms/{classroom_id}/cameras/{camera_id}/refresh-profiles", status_code=204)
+async def refresh_camera_profiles(
+    classroom_id: int,
+    camera_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> Response:
+    principal = await get_current_principal(request, authorization)
+    await ensure_classroom_access(principal, classroom_id)
+    camera = await get_camera_or_404(classroom_id, camera_id)
+    if not camera.get("is_enabled") or not camera.get("onvif"):
+        raise HTTPException(404, "ONVIF camera not found")
+    if camera_id in _refreshing_cameras:
+        return Response(status_code=204)
+
+    _refreshing_cameras.add(camera_id)
+    try:
+        # Only use the saved connection. Discovery runs outside the database lock.
+        profiles = await prepare_camera_payload(
+            {"onvif": connection_fields(camera["onvif"])}, camera, force_refresh=True, require_complete=True,
+        )
+        if any(camera.get(key) != value for key, value in profiles.items()):
+            await classroom_client.patch_json(
+                f"/internal/classrooms/{classroom_id}/cameras/{camera_id}",
+                json={**profiles, "expected_updated_at": camera["updated_at"]},
+            )
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code != 409:
+            raise HTTPException(502, "Не удалось обновить профили камеры") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Сервис аудиторий недоступен") from exc
+    finally:
+        _refreshing_cameras.discard(camera_id)
+    return Response(status_code=204)
 
 
 @app.post("/api/classrooms/{classroom_id}/cameras/{camera_id}/session")

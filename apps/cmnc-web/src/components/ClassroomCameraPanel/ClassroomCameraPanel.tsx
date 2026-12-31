@@ -4,7 +4,7 @@ import {
     type CameraQuality,
     type ClassroomCamera,
     extractErrorDetail,
-    getClassroomCameraResolutions,
+    refreshClassroomCameraProfiles,
     getClassroomCameraLink,
 } from "../../api";
 import { CameraInformationDialog } from "./CameraInformationDialog";
@@ -76,13 +76,13 @@ export function ClassroomCameraPanel({
     const [isOpen, setIsOpen] = useState(false);
     const [informationOpen, setInformationOpen] = useState(false);
     const [fps, setFps] = useState(0);
-    const [discoveredResolutions, setDiscoveredResolutions] = useState<Partial<Record<CameraQuality, string>>>({});
     const [playbackResolutions, setPlaybackResolutions] = useState<Partial<Record<CameraQuality, string>>>({});
     const [isMuted, setIsMuted] = useState(true);
     const [qualitySelection, setQualitySelection] = useState({defaultQuality, selected: defaultQuality});
-    const selectedQuality = qualitySelection.defaultQuality === defaultQuality ? qualitySelection.selected : defaultQuality;
-    if (qualitySelection.defaultQuality !== defaultQuality) {
-        setQualitySelection({defaultQuality, selected: defaultQuality});
+    const selectedQuality = qualitySelection.selected && camera.qualities.includes(qualitySelection.selected)
+        ? qualitySelection.selected : defaultQuality;
+    if (qualitySelection.selected !== selectedQuality || qualitySelection.defaultQuality !== defaultQuality) {
+        setQualitySelection({defaultQuality, selected: selectedQuality});
     }
     const [error, setError] = useState<string | null>(null);
 
@@ -94,26 +94,16 @@ export function ClassroomCameraPanel({
         }
     }, [isMuted]);
 
-    const needsResolutions = camera.onvif && camera.qualities.some(
-        (quality) => !camera.quality_resolutions?.[quality] && !discoveredResolutions[quality],
-    );
+    // Start playback independently. Dashboard polling picks up the saved profiles.
     useEffect(() => {
-        if (!isOpen || !needsResolutions || camera.id === null) {
-            return;
-        }
+        if (!isOpen || !camera.onvif || !camera.enabled || camera.id === null) return;
 
         const controller = new AbortController();
-        void getClassroomCameraResolutions(classroomId, camera.id, controller.signal)
-            .then((resolutions) => {
-                if (!controller.signal.aborted) {
-                    setDiscoveredResolutions(resolutions);
-                }
-            })
-            .catch(() => {
-                // Playback can still provide the dimensions of the active stream.
-            });
+        void refreshClassroomCameraProfiles(classroomId, camera.id, controller.signal).catch(() => {
+            // Keep the last working profiles if the camera is unreachable.
+        });
         return () => controller.abort();
-    }, [camera.id, classroomId, isOpen, needsResolutions]);
+    }, [camera.id, camera.onvif, camera.enabled, classroomId, isOpen]);
 
     const playback = useCameraWebRtc(videoRef, classroomId, camera.id, selectedQuality, isOpen && camera.enabled);
     const sessionQuality = playback.phase === "playing" ? selectedQuality : null;
@@ -168,7 +158,7 @@ export function ClassroomCameraPanel({
     }
 
     const hasQualityChoice = camera.qualities.length > 1;
-    const resolutions = {...playbackResolutions, ...discoveredResolutions, ...camera.quality_resolutions};
+    const resolutions = {...playbackResolutions, ...camera.quality_resolutions};
 
     function togglePanel() {
         setError(null);
